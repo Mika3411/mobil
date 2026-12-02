@@ -1,6 +1,7 @@
 package app.mobil.companion
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -20,6 +21,8 @@ class MainActivity : Activity() {
 
     private lateinit var list: LinearLayout
     private lateinit var btBox: LinearLayout
+    private lateinit var lanBox: LinearLayout
+    private var pairDialog: AlertDialog? = null
     private val commands by lazy { Commands(applicationContext) }
 
     private data class Perm(val key: String, val title: String, val desc: String, val perms: Array<String>)
@@ -52,11 +55,17 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "Relie ce téléphone à l'app Mobil sur ton PC. Branche-le en USB (ou connecte-le en Wi‑Fi) : " +
-                    "le PC démarre la liaison tout seul. Accorde ci-dessous ce que tu veux utiliser."
+            text = "Sur ton PC, ouvre Mobil et clique sur « Ajouter un téléphone » : ce téléphone apparaît " +
+                    "tout seul s'il est sur le même Wi‑Fi. Accepte ensuite la demande qui s'affiche ici " +
+                    "en vérifiant que le code est le même que sur le PC.\n\nAccorde ci-dessous ce que tu veux utiliser."
             textSize = 15f
             setPadding(0, dp(8), 0, dp(16))
         })
+        lanBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(16))
+        }
+        root.addView(lanBox)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
         btBox = LinearLayout(this).apply {
@@ -65,7 +74,7 @@ class MainActivity : Activity() {
         }
         root.addView(btBox)
         root.addView(TextView(this).apply {
-            text = "Tout passe par le câble USB ou par la connexion ADB : rien n'est envoyé sur Internet."
+            text = "Tout reste chez toi : câble, Bluetooth ou Wi‑Fi local chiffré. Rien n'est envoyé sur Internet."
             textSize = 13f
             alpha = 0.7f
             setPadding(0, dp(16), 0, 0)
@@ -75,11 +84,65 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (Prefs.lanEnabled(this) && !BridgeService.running) {
+            try { startForegroundService(Intent(this, BridgeService::class.java)) } catch (_: Exception) {}
+        }
+        Pairing.listener = { req -> runOnUiThread { showPairing(req) } }
+        showPairing(Pairing.pending)
         render()
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Pairing.listener = null
+        pairDialog?.dismiss()
+        pairDialog = null
+    }
+
+    /** Demande de liaison d'un PC, affichée en grand quand l'app est ouverte. */
+    private fun showPairing(req: Pairing.Request?) {
+        pairDialog?.dismiss()
+        pairDialog = null
+        if (req == null || isFinishing) return
+        pairDialog = AlertDialog.Builder(this)
+            .setTitle("Relier ce téléphone au PC ?")
+            .setMessage("« ${req.pcName} » veut se relier à ce téléphone.\n\nCode : ${Pairing.formatCode(req.code)}\n\n" +
+                    "Accepte seulement si ton PC affiche exactement le même code.")
+            .setPositiveButton("Autoriser") { _, _ -> Pairing.answer(true) }
+            .setNegativeButton("Refuser") { _, _ -> Pairing.answer(false) }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun renderLan() {
+        lanBox.removeAllViews()
+        val on = Prefs.lanEnabled(this)
+        lanBox.addView(TextView(this).apply {
+            text = if (on) "✓ Visible par ton PC sur le Wi‑Fi" else "Invisible sur le Wi‑Fi"
+            textSize = 17f
+            setTypeface(typeface, Typeface.BOLD)
+            if (on) setTextColor(Color.rgb(46, 160, 100))
+        })
+        lanBox.addView(TextView(this).apply {
+            text = if (on) "Messages, appels, notifications et photos sans câble. Seuls les PC que tu as acceptés peuvent s'y relier."
+            else "Le PC ne pourra se relier que par câble ou Bluetooth."
+            textSize = 13f
+            alpha = 0.8f
+            setPadding(0, dp(4), 0, dp(6))
+        })
+        lanBox.addView(Button(this).apply {
+            text = if (on) "Rendre invisible" else "Rendre visible"
+            setOnClickListener {
+                Prefs.setLanEnabled(this@MainActivity, !on)
+                val i = Intent(this@MainActivity, BridgeService::class.java).putExtra("lanChanged", true)
+                try { if (!on) startForegroundService(i) else if (BridgeService.running) startService(i) } catch (_: Exception) {}
+                renderLan()
+            }
+        })
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -106,7 +169,7 @@ class MainActivity : Activity() {
         btBox.addView(TextView(this).apply {
             text = "Sans câble ni Wi‑Fi : messages, appels, notifications et sonnerie passent par le Bluetooth. " +
                     "L'écran et les fichiers demandent le câble ou le Wi‑Fi.\n\n" +
-                    "1. Relie d'abord le téléphone une fois par câble ou Wi‑Fi (Mobil reçoit alors sa clé de liaison).\n" +
+                    "1. Relie d'abord le téléphone une fois au PC (Wi‑Fi ou câble) : Mobil reçoit alors sa clé de liaison.\n" +
                     "2. Appaire le téléphone avec ton PC dans les réglages Bluetooth de Windows.\n" +
                     "3. Active la liaison ci-dessous, puis choisis « Bluetooth » dans Mobil sur le PC."
             textSize = 13f
@@ -137,6 +200,7 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        renderLan()
         renderBluetooth()
         list.removeAllViews()
         val state = commands.permissions()

@@ -12,7 +12,7 @@
 
     <h3>Mes appareils</h3>
     <ul id="device-list" class="device-list"></ul>
-    <p id="no-device" class="muted small">Aucun téléphone détecté. Branche-le en USB et accepte le débogage sur l'écran du téléphone.</p>
+    <p id="no-device" class="muted small">Aucun téléphone relié pour l'instant.</p>
 
     <button id="btn-add" class="primary add-btn">＋ Ajouter un téléphone</button>
 
@@ -22,13 +22,12 @@
   <main>
     <section id="empty" class="empty">
       <div class="empty-phone">📱</div>
-      <h1>Connecte ton téléphone</h1>
+      <h1>Relie ton téléphone</h1>
       <ol>
-        <li>Sur le téléphone : Paramètres › À propos › appuie 7 fois sur « Numéro de build ».</li>
-        <li>Dans Options pour les développeurs, active « Débogage USB ».</li>
-        <li>Branche le câble USB et accepte l'autorisation qui s'affiche.</li>
+        <li>Installe et ouvre <strong>Mobil Compagnon</strong> sur ton téléphone.</li>
+        <li>Mets le téléphone sur le même Wi‑Fi que ce PC.</li>
+        <li>Clique ci-dessous : ton téléphone apparaît, il suffit de le choisir.</li>
       </ol>
-      <p class="muted">Pas de câble sous la main ? Connecte-toi aussi en Wi‑Fi, par QR code ou en Bluetooth.</p>
       <button id="btn-add-empty" class="primary">＋ Ajouter un téléphone</button>
     </section>
 
@@ -64,6 +63,8 @@
         <button class="tab" data-tab="photos">Photos</button>
         <span class="link-status" id="link-status" title="App compagnon">○ Compagnon</span>
       </nav>
+
+      <p id="direct-note" class="muted small direct-note" hidden>Relié sans fil par Mobil Compagnon : messages, appels, notifications et photos. Pour voir l'écran et les fichiers, relie aussi le téléphone par câble ou par « Autres méthodes ».</p>
 
       <div id="link-banner" class="link-banner" hidden>
         <p id="link-msg">Ces fonctions utilisent l'app Mobil Compagnon sur le téléphone.</p>
@@ -202,14 +203,38 @@
       <h2>Ajouter un téléphone</h2>
       <button id="add-close" class="x" title="Fermer">✕</button>
     </div>
-    <nav class="tabs conn-tabs">
-      <button class="tab active" data-conn="usb">🔌 Câble</button>
+    <section class="conn" data-conn-pane="nearby">
+      <ul id="nearby-list" class="list nearby"></ul>
+      <div id="pair-box" class="pair-box" hidden>
+        <p>Relier <strong id="pair-name">le téléphone</strong></p>
+        <div id="pair-code" class="pair-code">··· ···</div>
+        <p id="pair-msg" class="muted">Connexion au téléphone…</p>
+        <button id="pair-cancel">Annuler</button>
+      </div>
+      <details class="get-app">
+        <summary>Mobil Compagnon n'est pas encore sur le téléphone ?</summary>
+        <div class="qr-wrap">
+          <div class="qr-box small-qr"><img id="dl-qr" alt="QR code de téléchargement"></div>
+          <div>
+            <p>Scanne ce code avec l'appareil photo du téléphone pour télécharger l'app, puis ouvre-la.</p>
+            <p class="muted small">Android demandera d'autoriser l'installation depuis le navigateur : c'est normal pour une app hors Play Store.</p>
+            <p class="muted small" id="dl-url"></p>
+            <p class="muted small">Ou branche le téléphone une fois en USB (onglet Câble) : Mobil installe l'app tout seul.</p>
+          </div>
+        </div>
+      </details>
+      <button id="more-methods" class="linklike">Autres méthodes : câble, code Wi‑Fi, QR code, Bluetooth</button>
+    </section>
+
+    <nav class="tabs conn-tabs" id="conn-tabs" hidden>
+      <button class="tab" data-conn="nearby">📡 Autour</button>
+      <button class="tab" data-conn="usb">🔌 Câble</button>
       <button class="tab" data-conn="wifi">📶 Wi‑Fi</button>
       <button class="tab" data-conn="qr">▦ QR code</button>
       <button class="tab" data-conn="bt">ᛒ Bluetooth</button>
     </nav>
 
-    <section class="conn" data-conn-pane="usb">
+    <section class="conn" data-conn-pane="usb" hidden>
       <p><strong>Le plus simple et le plus rapide.</strong> Toutes les fonctions, y compris l'écran.</p>
       <ol class="steps">
         <li>Sur le téléphone : Paramètres › À propos › appuie 7 fois sur « Numéro de build ».</li>
@@ -231,7 +256,7 @@
             <input id="pair-host" placeholder="192.168.1.42:37123" required>
           </label>
           <label>Code à 6 chiffres
-            <input id="pair-code" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
+            <input id="wifi-code" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
           </label>
           <button type="submit">Associer</button>
         </form>

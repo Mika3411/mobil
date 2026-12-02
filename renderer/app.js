@@ -3,7 +3,7 @@ const $ = sel => document.querySelector(sel);
 
 const state = {
   devices: [],
-  bt: [],          // téléphones reliés en Bluetooth (sans adb)
+  direct: [],      // téléphones reliés sans adb (Wi‑Fi direct ou Bluetooth)
   selected: null,
   mirrors: new Set(),
   dir: '/sdcard',
@@ -43,6 +43,7 @@ function fmtBytes(n) {
 }
 
 const current = () => state.devices.find(d => d.serial === state.selected);
+const isDirect = serial => /^(bt|net):/.test(serial || '');
 
 // ---------- appareils ----------
 async function refreshDevices() {
@@ -52,7 +53,7 @@ async function refreshDevices() {
     return;
   }
   const before = JSON.stringify(state.devices);
-  state.devices = [...r.data, ...state.bt];
+  state.devices = [...r.data, ...state.direct];
   if (before === JSON.stringify(state.devices)) return;
 
   const usable = state.devices.filter(d => d.state === 'device');
@@ -69,7 +70,7 @@ function renderDeviceList() {
   $('#no-device').hidden = state.devices.length > 0;
   for (const d of state.devices) {
     let badge;
-    if (d.bt) badge = el('span', { className: 'badge bt', textContent: 'Bluetooth' });
+    if (d.direct) badge = el('span', { className: 'badge bt', textContent: d.kind === 'bt' ? 'Bluetooth' : 'Wi‑Fi' });
     else if (d.state === 'device') badge = el('span', { className: 'badge ok', textContent: d.wifi ? 'Wi‑Fi' : 'USB' });
     else if (d.state === 'unauthorized') badge = el('span', { className: 'badge warn', textContent: 'À autoriser' });
     else badge = el('span', { className: 'badge', textContent: 'Hors ligne' });
@@ -77,7 +78,7 @@ function renderDeviceList() {
     const li = el('li', { className: d.serial === state.selected ? 'active' : '' },
       el('div', {},
         el('div', { className: 'name', textContent: d.model || 'Téléphone' }),
-        el('div', { className: 'meta', textContent: d.serial })),
+        el('div', { className: 'meta', textContent: d.direct ? (d.detail || '') : d.serial })),
       badge);
     li.addEventListener('click', () => {
       if (d.state === 'unauthorized') {
@@ -101,11 +102,13 @@ async function renderMain() {
   if (!ready) return;
 
   $('#d-name').textContent = d.model || 'Téléphone';
-  $('#d-sub').textContent = d.bt ? `Bluetooth · ${d.port || ''}` : d.serial;
-  $('#d-conn').textContent = d.bt ? 'Bluetooth' : (d.wifi ? 'Wi‑Fi' : 'USB');
-  // En Bluetooth (sans adb) : ni écran, ni fichiers, ni touches.
-  document.querySelectorAll('.adb-only').forEach(e => e.classList.toggle('off', !!d.bt));
-  if (d.bt) {
+  const kindName = d.kind === 'bt' ? 'Bluetooth' : 'Wi‑Fi';
+  $('#d-sub').textContent = d.direct ? `${kindName} · ${d.detail || ''}` : d.serial;
+  $('#d-conn').textContent = d.direct ? kindName : (d.wifi ? 'Wi‑Fi' : 'USB');
+  // Sans adb (Wi‑Fi direct ou Bluetooth) : ni écran, ni fichiers, ni touches.
+  document.querySelectorAll('.adb-only').forEach(e => e.classList.toggle('off', !!d.direct));
+  $('#direct-note').hidden = !d.direct;
+  if (d.direct) {
     $('#d-battery').textContent = '—';
     loadInfo(d.serial);
     if (window.onDeviceSelected) window.onDeviceSelected(d.serial, { bt: true });
@@ -121,12 +124,12 @@ async function renderMain() {
 }
 
 async function loadInfo(serial) {
-  if (serial.startsWith('bt:')) {
+  if (isDirect(serial)) {
     const s = await api.phone(serial, 'status');
     if (!s.ok || serial !== state.selected) return;
     const b = s.data.battery || {};
     $('#d-battery').textContent = b.level != null ? `${b.level} %${b.charging ? ' ⚡' : ''}` : '—';
-    $('#d-sub').textContent = `Android ${s.data.android || '?'} · Bluetooth`;
+    $('#d-sub').textContent = `Android ${s.data.android || '?'} · ${serial.startsWith('bt:') ? 'Bluetooth' : 'Wi‑Fi'}`;
     return;
   }
   const r = await api.deviceInfo(serial);
@@ -200,9 +203,9 @@ $('#connect-form').addEventListener('submit', async e => {
 
 $('#pair-form').addEventListener('submit', async e => {
   e.preventDefault();
-  const ok = await call(api.pair($('#pair-host').value.trim(), $('#pair-code').value.trim()),
+  const ok = await call(api.pair($('#pair-host').value.trim(), $('#wifi-code').value.trim()),
     'Associé ! Saisis maintenant l\'adresse IP:port affichée sur le téléphone dans « Se connecter ».');
-  if (ok) $('#pair-code').value = '';
+  if (ok) $('#wifi-code').value = '';
 });
 
 // ---------- envoi de fichiers ----------
@@ -268,13 +271,17 @@ $('#btn-up').addEventListener('click', () => {
 $('#btn-refresh-files').addEventListener('click', loadFiles);
 
 // ---------- démarrage ----------
-// Appelé par connect.js quand un téléphone est relié ou délié en Bluetooth.
-window.setBtDevices = (list, select) => {
-  state.bt = list.map(p => ({ serial: p.serial, state: 'device', model: p.name, bt: true, port: p.port }));
+// Téléphones reliés sans adb (Wi‑Fi direct, Bluetooth) : la liste vient de l'app principale.
+async function syncDirect(select) {
+  const r = await api.directLinked();
+  if (!r.ok) return;
+  state.direct = r.data.map(p => ({ serial: p.serial, state: 'device', model: p.name, direct: true, kind: p.kind, detail: p.detail }));
   if (select) state.selected = select;
   state.devices = [];
   refreshDevices();
-};
+}
+window.syncDirect = syncDirect;
+api.onDirectChanged(() => syncDirect());
 
 function showToolsWarning(msg) {
   const w = $('#tools-warning');
@@ -285,7 +292,7 @@ function showToolsWarning(msg) {
 (async () => {
   const running = await api.runningMirrors();
   if (running.ok) running.data.forEach(s => state.mirrors.add(s));
-  await refreshDevices();
+  await syncDirect();
   setInterval(refreshDevices, 3000);
   setInterval(() => state.selected && loadInfo(state.selected), 30000);
 })();

@@ -24,13 +24,15 @@ test('texte du QR code Android', () => {
   assert.equal(a.qrPairingText('mobil-abc', 'secret'), 'WIFI:T:ADB;S:mobil-abc;P:secret;;');
 });
 
-test('Store garde la clé et le port', () => {
+test('Store garde la clé, le port et l\'adresse Wi‑Fi', () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobil-')), 'mobil.json');
   const s = new Store(file);
   s.rememberKey('dev1', 'k'.repeat(64), 'Google Pixel 8');
   s.setPort('dev1', 'COM7');
+  s.setLan('dev1', '192.168.1.37', 28184);
   const again = new Store(file);
-  assert.deepEqual(again.phones(), [{ id: 'dev1', name: 'Google Pixel 8', btPort: 'COM7', hasKey: true }]);
+  assert.deepEqual(again.phones(), [{ id: 'dev1', name: 'Google Pixel 8', btPort: 'COM7', hasKey: true, lanHost: '192.168.1.37' }]);
+  assert.equal(again.phone('dev1').lanPort, 28184);
   assert.equal(again.phone('dev1').key, 'k'.repeat(64));
   again.forget('dev1');
   assert.deepEqual(new Store(file).phones(), []);

@@ -41,4 +41,13 @@ contextBridge.exposeInMainWorld('mobil', {
   qrCancel: () => call('qr:cancel'),
   onQrStatus: cb => ipcRenderer.on('qr:status', (_e, d) => cb(d)),
   wifiDiscover: () => call('wifi:discover'),
+  nearbyScan: () => call('nearby:scan'),
+  netPair: id => call('net:pair', id),
+  netCancelPair: () => call('net:cancelPair'),
+  netConnect: id => call('net:connect', id),
+  netForget: id => call('net:forget', id),
+  onNetCode: cb => ipcRenderer.on('net:code', (_e, d) => cb(d)),
+  directLinked: () => call('direct:linked'),
+  onDirectChanged: cb => ipcRenderer.on('direct:changed', () => cb()),
+  downloadQr: () => call('app:downloadQr'),
 });

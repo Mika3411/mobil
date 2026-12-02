@@ -4,9 +4,15 @@ Utilise ton smartphone Android depuis ton PC Windows : écran, SMS, appels, noti
 
 > Version 0.2. Mobil s'appuie sur ADB et [scrcpy](https://github.com/Genymobile/scrcpy), et sur une petite app compagnon (« Mobil Compagnon ») que Mobil installe lui‑même sur le téléphone.
 
-## Quatre façons de relier le téléphone
+## Relier le téléphone
 
-Bouton « ＋ Ajouter un téléphone » dans Mobil :
+Le plus simple : **« ＋ Ajouter un téléphone » › Autour de moi**. Ouvre Mobil Compagnon sur le téléphone (même Wi‑Fi que le PC) : il apparaît dans la liste. Clique « Relier », vérifie que le téléphone affiche le même code à 6 chiffres que le PC et appuie sur « Autoriser ». Ensuite, le PC se reconnecte tout seul dès que le téléphone est sur le Wi‑Fi.
+
+Ce mode n'a besoin ni du câble ni des options pour les développeurs. Il donne les messages, appels, notifications, photos (aperçu) et la sonnerie. L'écran et les fichiers passent par adb (méthodes ci-dessous).
+
+Sécurité : échange de clés ECDH P‑256, puis chaque message est chiffré en AES‑256‑GCM. Le code à 6 chiffres est calculé à partir de la session et prouve qu'aucun intermédiaire ne s'est glissé entre le PC et le téléphone. Les reconnexions sont authentifiées par la clé de liaison (preuve HMAC liée à la session, jamais envoyée en clair).
+
+Autres méthodes (lien « Autres méthodes » dans la même fenêtre) :
 
 | Connexion | Ce qu'il faut | Fonctions |
 |---|---|---|
@@ -104,7 +110,9 @@ src/mirror.js      lancement et suivi des fenêtres scrcpy
 src/companion.js   liaison avec l'app compagnon (tunnel adb ou Bluetooth, lignes JSON)
 src/qrpair.js      association Wi‑Fi par QR code (mDNS d'adb)
 src/bluetooth.js   ports série Bluetooth (SPP)
-src/store.js       téléphones connus et clés de liaison Bluetooth
+src/store.js       téléphones connus, clés de liaison, dernière adresse Wi‑Fi
+src/lan.js         recherche des téléphones sur le Wi‑Fi (UDP 28185) et liaison directe (TCP 28184)
+src/secure.js      canal chiffré PC ↔ téléphone (même calcul que SecureChannel.kt)
 renderer/          interface (HTML, CSS, JS) ; phone.js = messages, appels, notifications, photos ; connect.js = ajout d'un téléphone
 android/           app compagnon Android (Kotlin, sans dépendance)
 scripts/setup.js   téléchargement de scrcpy + adb

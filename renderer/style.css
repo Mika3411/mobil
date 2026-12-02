@@ -220,3 +220,25 @@ button.ok-btn, button.ok-btn:hover:not(:disabled) { background: var(--ok); borde
 .adb-only.off { display: none; }
 .mt16 { margin-top: 16px; }
 .m0 { margin: 0; }
+
+/* ---------- Autour de moi ---------- */
+.nearby li { display: flex; align-items: center; gap: 12px; }
+.nearby .phone-ico { font-size: 26px; width: 34px; text-align: center; }
+.nearby .searching { display: flex; align-items: center; gap: 10px; padding: 18px 6px; }
+.spinner {
+  width: 16px; height: 16px; flex: none; border-radius: 50%;
+  border: 2px solid rgba(128, 128, 128, .35); border-top-color: #5b8cff;
+  animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.pair-box { text-align: center; padding: 12px 0 18px; }
+.pair-code { font-size: 44px; font-weight: 700; letter-spacing: 6px; margin: 8px 0 12px; font-variant-numeric: tabular-nums; }
+.err-text { color: #ff7b7b; }
+.get-app { margin-top: 18px; }
+.get-app summary { cursor: pointer; color: #9fb4ff; }
+.get-app .qr-wrap { margin-top: 12px; }
+.qr-box.small-qr { width: 180px; height: 180px; }
+.small-qr img { width: 160px; height: 160px; }
+#dl-url { word-break: break-all; }
+.linklike { background: none; border: none; color: #9fb4ff; padding: 6px 0; margin-top: 14px; cursor: pointer; text-decoration: underline; }
+.direct-note { margin: 0 0 10px; }

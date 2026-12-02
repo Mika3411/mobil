@@ -1,11 +1,13 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
+const os = require('os');
 const fs = require('fs');
 const adb = require('./src/adb');
 const { Mirror } = require('./src/mirror');
 const { CompanionLink, BluetoothLink } = require('./src/companion');
 const bluetooth = require('./src/bluetooth');
 const { QrPairing } = require('./src/qrpair');
+const { LanLink, discover } = require('./src/lan');
 const { Store } = require('./src/store');
 const QRCode = require('qrcode');
 
@@ -40,16 +42,23 @@ function findApk() {
   return candidates.find(p => fs.existsSync(p)) || null;
 }
 
-const links = new Map(); // serial -> CompanionLink
+const links = new Map(); // serial -> CompanionLink | BluetoothLink | LanLink
+const adbPhones = new Map(); // serial adb -> identifiant du téléphone (pour ne pas l'afficher deux fois)
 
 function getLink(serial) {
   let link = links.get(serial);
   if (!link) {
     if (serial.startsWith('bt:')) throw new Error('Téléphone Bluetooth non connecté');
+    if (serial.startsWith('net:')) throw new Error('Téléphone Wi‑Fi non connecté');
     link = new CompanionLink(serial, findApk());
     link.on('key', k => {
       try { store.rememberKey(k.deviceId, k.key, k.name); send('bt:phones', store.phones()); } catch { /* disque plein ? */ }
+      // Relié par câble : inutile de garder aussi la liaison Wi‑Fi directe.
+      adbPhones.set(serial, k.deviceId);
+      const direct = links.get(`net:${k.deviceId}`);
+      if (direct) direct.close();
     });
+    link.on('state', st => { if (!st.connected) adbPhones.delete(serial); });
     wireLink(link);
   }
   return link;
@@ -57,7 +66,10 @@ function getLink(serial) {
 
 function wireLink(link) {
   const serial = link.serial;
-  link.on('state', st => send('companion:state', { serial, ...st }));
+  link.on('state', st => {
+    send('companion:state', { serial, ...st });
+    if (/^(bt|net):/.test(serial)) directChanged();
+  });
   link.on('event', (event, data) => send('companion:event', { serial, event, data }));
   links.set(serial, link);
 }
@@ -154,6 +166,145 @@ handle('bt:linked', () => [...links.values()]
   .filter(l => l instanceof BluetoothLink && l.connected)
   .map(l => ({ serial: l.serial, name: (store.phone(l.serial.slice(3)) || {}).name || 'Téléphone', port: l.path })));
 
+// ---------- Autour de moi : Mobil Compagnon sur le même Wi‑Fi ----------
+const seen = new Map(); // id -> { id, name, host, port, at }
+
+async function scanLan() {
+  const found = await discover();
+  const now = Date.now();
+  for (const f of found) seen.set(f.id, { ...f, at: now });
+  return found;
+}
+
+function directChanged() { send('direct:changed', null); }
+
+function newLanLink(id, host, port, key) {
+  const link = new LanLink(`net:${id}`, { host, port, key });
+  wireLink(link);
+  link.on('state', st => {
+    if (st.connected) return;
+    if (links.get(link.serial) === link) links.delete(link.serial);
+    directChanged();
+  });
+  return link;
+}
+
+const connecting = new Map(); // id -> promise
+
+/** Reconnexion à un téléphone déjà relié à ce PC. */
+function connectLan(id) {
+  if (connecting.has(id)) return connecting.get(id);
+  const p = (async () => {
+    const existing = links.get(`net:${id}`);
+    if (existing && existing.connected) return existing.info;
+    const phone = store.phone(id);
+    if (!phone || !phone.key) throw new Error("Ce téléphone n'est pas encore relié à ce PC.");
+    const where = seen.get(id) || (phone.lanHost ? { host: phone.lanHost, port: phone.lanPort } : null);
+    if (!where) throw new Error('Téléphone introuvable sur le Wi‑Fi. Ouvre Mobil Compagnon dessus.');
+    const link = newLanLink(id, where.host, where.port, phone.key);
+    try {
+      await link.connect();
+    } catch (err) {
+      if (links.get(link.serial) === link) links.delete(link.serial);
+      throw err;
+    }
+    store.setLan(id, where.host, where.port);
+    directChanged();
+    return link.info;
+  })();
+  connecting.set(id, p);
+  p.finally(() => connecting.delete(id)).catch(() => {});
+  return p;
+}
+
+let pairing = null;
+handle('net:pair', async id => {
+  const where = seen.get(id);
+  if (!where) throw new Error('Téléphone introuvable : relance la recherche.');
+  if (pairing) { pairing.close(); pairing = null; }
+  const old = links.get(`net:${id}`);
+  if (old) await old.close();
+  const link = newLanLink(id, where.host, where.port, null);
+  pairing = link;
+  link.on('key', k => {
+    try { store.rememberKey(id, k.key, where.name); store.setLan(id, where.host, where.port); } catch { /* disque plein ? */ }
+  });
+  try {
+    await link.pair(`${os.hostname()}`, code => send('net:code', { id, code }));
+  } catch (err) {
+    if (links.get(link.serial) === link) links.delete(link.serial);
+    throw err;
+  } finally {
+    if (pairing === link) pairing = null;
+  }
+  directChanged();
+  return { serial: link.serial, name: where.name };
+});
+handle('net:cancelPair', async () => { if (pairing) { const l = pairing; pairing = null; await l.close(); links.delete(l.serial); } });
+handle('net:connect', async id => { await connectLan(id); return { serial: `net:${id}` }; });
+handle('net:forget', async id => {
+  const l = links.get(`net:${id}`);
+  if (l) await l.close();
+  store.forget(id);
+  directChanged();
+});
+
+/** Tout ce qu'on trouve autour : Mobil Compagnon en Wi‑Fi et débogage sans fil déjà associé. */
+handle('nearby:scan', async () => {
+  const [lan, mdns] = await Promise.all([
+    scanLan().catch(() => []),
+    adb.mdnsServices().catch(() => []),
+  ]);
+  const viaAdb = new Set(adbPhones.values());
+  const phones = lan.map(p => {
+    const known = store.phone(p.id);
+    const link = links.get(`net:${p.id}`);
+    return {
+      id: p.id,
+      name: p.name,
+      host: p.host,
+      known: !!(known && known.key),
+      connected: !!(link && link.connected) || viaAdb.has(p.id),
+    };
+  });
+  const adbWifi = mdns.filter(s => s.type.startsWith('_adb-tls-connect'));
+  return { phones, adb: adbWifi };
+});
+
+// Reconnexion automatique, en fond, des téléphones déjà reliés.
+const lastTry = new Map();
+async function autoConnect() {
+  await scanLan().catch(() => []);
+  const viaAdb = new Set(adbPhones.values());
+  for (const p of store.phones()) {
+    if (!p.hasKey || viaAdb.has(p.id) || connecting.has(p.id)) continue;
+    const l = links.get(`net:${p.id}`);
+    if (l && l.connected) continue;
+    const s = seen.get(p.id);
+    const fresh = s && Date.now() - s.at < 30000;
+    // Pas vu dans la recherche : on tente quand même la dernière adresse, mais rarement.
+    if (!fresh && Date.now() - (lastTry.get(p.id) || 0) < 60000) continue;
+    if (!fresh && !p.lanHost) continue;
+    lastTry.set(p.id, Date.now());
+    connectLan(p.id).catch(() => {});
+  }
+}
+
+handle('direct:linked', () => [...links.values()]
+  .filter(l => l.connected && (l instanceof BluetoothLink || l instanceof LanLink))
+  .map(l => {
+    const bt = l instanceof BluetoothLink;
+    const id = l.serial.slice(bt ? 3 : 4);
+    const phone = store.phone(id) || {};
+    return { serial: l.serial, kind: bt ? 'bt' : 'net', name: phone.name || 'Téléphone', detail: bt ? l.path : l.host };
+  }));
+
+const APK_URL = 'https://github.com/Mika3411/mobil/releases/latest/download/companion.apk';
+handle('app:downloadQr', async () => ({
+  url: APK_URL,
+  dataUrl: await QRCode.toDataURL(APK_URL, { margin: 1, width: 220, color: { dark: '#000000', light: '#ffffff' } }),
+}));
+
 // ---------- Wi‑Fi : QR code et découverte ----------
 let qr = null;
 handle('qr:start', async () => {
@@ -217,7 +368,11 @@ function stamp() {
 
 // Nom affiché dans les notifications Windows.
 if (process.platform === 'win32') app.setAppUserModelId('app.mobil.desktop');
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+  setTimeout(autoConnect, 1500);
+  setInterval(autoConnect, 12000);
+});
 app.on('window-all-closed', () => {
   mirror.stopAll();
   for (const l of links.values()) l.close();

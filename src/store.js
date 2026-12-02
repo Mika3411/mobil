@@ -1,4 +1,4 @@
-// Petit fichier de réglages : téléphones connus (clé de liaison Bluetooth, port COM).
+// Petit fichier de réglages : téléphones connus (clé de liaison, port COM Bluetooth, adresse Wi‑Fi).
 const fs = require('fs');
 const path = require('path');
 
@@ -17,7 +17,9 @@ class Store {
   }
 
   phones() {
-    return Object.entries(this.data.phones).map(([id, p]) => ({ id, name: p.name, btPort: p.btPort || null, hasKey: !!p.key }));
+    return Object.entries(this.data.phones).map(([id, p]) => ({
+      id, name: p.name, btPort: p.btPort || null, hasKey: !!p.key, lanHost: p.lanHost || null,
+    }));
   }
 
   phone(id) { return this.data.phones[id] || null; }
@@ -31,6 +33,15 @@ class Store {
   setPort(id, btPort) {
     if (!this.data.phones[id]) throw new Error('Téléphone inconnu');
     this.data.phones[id].btPort = btPort;
+    this.save();
+  }
+
+  /** Dernière adresse Wi‑Fi connue du téléphone, pour s'y reconnecter sans attendre la recherche. */
+  setLan(id, host, port) {
+    const p = this.data.phones[id];
+    if (!p || (p.lanHost === host && p.lanPort === port)) return;
+    p.lanHost = host;
+    p.lanPort = port;
     this.save();
   }
 

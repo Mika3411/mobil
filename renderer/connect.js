@@ -1,31 +1,45 @@
-// Fenêtre « Ajouter un téléphone » : câble, Wi‑Fi, QR code, Bluetooth.
-// Utilise api, $, el, toast, call et refreshDevices définis dans app.js.
+// Fenêtre « Ajouter un téléphone » : d'abord la recherche automatique autour du PC,
+// puis, repliées, les autres méthodes (câble, code, QR code, Bluetooth).
+// Utilise api, $, el, toast, call, state et refreshDevices définis dans app.js.
 
 const dlg = $('#add-dialog');
-let connTab = 'usb';
+let connTab = 'nearby';
 
 function openAdd(tab) {
   if (!dlg.open) dlg.showModal();
-  showConn(tab || connTab);
+  const t = tab || 'nearby';
+  $('#conn-tabs').hidden = t === 'nearby';
+  $('#more-methods').hidden = t !== 'nearby';
+  showConn(t);
 }
 
 function closeAdd() {
   api.qrCancel();
+  stopScan();
+  if (pairingId) { api.netCancelPair(); hidePairing(); }
   dlg.close();
 }
 
 $('#btn-add').addEventListener('click', () => openAdd());
 $('#btn-add-empty').addEventListener('click', () => openAdd());
 $('#add-close').addEventListener('click', closeAdd);
-dlg.addEventListener('cancel', () => api.qrCancel());
+dlg.addEventListener('cancel', () => { api.qrCancel(); stopScan(); if (pairingId) { api.netCancelPair(); hidePairing(); } });
+dlg.addEventListener('close', stopScan);
+$('#more-methods').addEventListener('click', () => {
+  $('#conn-tabs').hidden = false;
+  $('#more-methods').hidden = true;
+  showConn('usb');
+});
 
 document.querySelectorAll('[data-conn]').forEach(b => b.addEventListener('click', () => showConn(b.dataset.conn)));
 
 function showConn(name) {
   if (connTab === 'qr' && name !== 'qr') api.qrCancel();
+  if (name !== 'nearby') stopScan();
   connTab = name;
   document.querySelectorAll('[data-conn]').forEach(b => b.classList.toggle('active', b.dataset.conn === name));
   document.querySelectorAll('[data-conn-pane]').forEach(p => { p.hidden = p.dataset.connPane !== name; });
+  if (name === 'nearby') startScan();
   if (name === 'wifi') discoverWifi();
   if (name === 'qr') startQr();
   if (name === 'bt') loadBt();
@@ -35,7 +49,7 @@ function showConn(name) {
 let knownSerials = null;
 setInterval(() => {
   const serials = state.devices.filter(d => d.state === 'device').map(d => d.serial);
-  if (knownSerials && dlg.open && connTab !== 'bt') {
+  if (knownSerials && dlg.open && connTab !== 'bt' && !pairingId) {
     const added = serials.find(s => !knownSerials.includes(s));
     if (added) {
       toast('Téléphone connecté !');
@@ -47,6 +61,130 @@ setInterval(() => {
   }
   knownSerials = serials;
 }, 1000);
+
+// ---------- Autour de moi ----------
+let scanTimer = null;
+let scanning = false;
+let pairingId = null;
+
+function startScan() {
+  stopScan();
+  $('#nearby-list').replaceChildren(el('li', { className: 'muted searching', textContent: 'Recherche des téléphones autour…' }));
+  scan();
+  scanTimer = setInterval(scan, 3500);
+  loadDownloadQr();
+}
+
+function stopScan() {
+  clearInterval(scanTimer);
+  scanTimer = null;
+}
+
+async function scan() {
+  if (scanning || pairingId) return;
+  scanning = true;
+  const r = await api.nearbyScan();
+  scanning = false;
+  if (!dlg.open || connTab !== 'nearby' || pairingId) return;
+  renderNearby(r.ok ? r.data : { phones: [], adb: [] });
+}
+
+function renderNearby({ phones, adb }) {
+  const ul = $('#nearby-list');
+  ul.replaceChildren();
+  const adbSerials = new Set(state.devices.map(d => d.serial));
+  for (const p of phones) {
+    const btn = el('button', { className: p.connected ? '' : 'primary', textContent: p.connected ? 'Connecté ✓' : 'Relier', disabled: p.connected });
+    btn.addEventListener('click', () => (p.known ? reconnect(p, btn) : pair(p)));
+    ul.append(el('li', {},
+      el('div', { className: 'phone-ico', textContent: '📱' }),
+      el('div', { className: 'grow' },
+        el('div', { className: 'title', textContent: p.name }),
+        el('div', { className: 'sub', textContent: p.known ? 'Déjà relié à ce PC · Wi‑Fi' : 'Mobil Compagnon · Wi‑Fi' })),
+      btn));
+  }
+  for (const svc of adb) {
+    const already = adbSerials.has(svc.address) || [...adbSerials].some(s => s.startsWith(svc.name));
+    const btn = el('button', { textContent: already ? 'Connecté ✓' : 'Relier', disabled: already });
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      await call(api.connect(svc.address), 'Connecté en Wi‑Fi');
+      refreshDevices();
+    });
+    ul.append(el('li', {},
+      el('div', { className: 'phone-ico', textContent: '🛠' }),
+      el('div', { className: 'grow' },
+        el('div', { className: 'title', textContent: svc.name.replace(/^adb-/, '').replace(/-\w+$/, '') }),
+        el('div', { className: 'sub', textContent: 'Débogage sans fil · écran et fichiers' })),
+      btn));
+  }
+  if (!ul.children.length) {
+    ul.append(el('li', { className: 'muted searching' },
+      el('span', { className: 'spinner' }),
+      el('span', { textContent: 'Recherche… Ouvre Mobil Compagnon sur ton téléphone, connecté au même Wi‑Fi que ce PC.' })));
+  }
+}
+
+async function reconnect(p, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Connexion…';
+  const r = await api.netConnect(p.id);
+  if (!r.ok) { toast(r.error, true); btn.disabled = false; btn.textContent = 'Relier'; return; }
+  await window.syncDirect(r.data.serial);
+  toast(`${p.name} relié`);
+  closeAdd();
+}
+
+async function pair(p) {
+  pairingId = p.id;
+  $('#nearby-list').hidden = true;
+  $('#pair-box').hidden = false;
+  $('#pair-name').textContent = p.name;
+  $('#pair-code').textContent = '··· ···';
+  $('#pair-msg').textContent = 'Connexion au téléphone…';
+  const r = await api.netPair(p.id);
+  if (pairingId !== p.id) return; // annulé
+  if (!r.ok) {
+    $('#pair-msg').textContent = r.error;
+    $('#pair-msg').className = 'muted err-text';
+    $('#pair-cancel').textContent = 'Retour';
+    return;
+  }
+  hidePairing();
+  await window.syncDirect(r.data.serial);
+  toast(`${r.data.name} relié !`);
+  closeAdd();
+}
+
+function hidePairing() {
+  pairingId = null;
+  $('#pair-box').hidden = true;
+  $('#nearby-list').hidden = false;
+  $('#pair-msg').className = 'muted';
+  $('#pair-cancel').textContent = 'Annuler';
+}
+
+api.onNetCode(({ id, code }) => {
+  if (id !== pairingId) return;
+  $('#pair-code').textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
+  $('#pair-msg').textContent = 'Sur le téléphone, vérifie que le même code s\'affiche puis appuie sur « Autoriser ».';
+});
+
+$('#pair-cancel').addEventListener('click', () => {
+  api.netCancelPair();
+  hidePairing();
+  startScan();
+});
+
+let qrLoaded = false;
+async function loadDownloadQr() {
+  if (qrLoaded) return;
+  const r = await api.downloadQr();
+  if (!r.ok) return;
+  qrLoaded = true;
+  $('#dl-qr').src = r.data.dataUrl;
+  $('#dl-url').textContent = r.data.url;
+}
 
 // ---------- Wi‑Fi ----------
 async function discoverWifi() {
@@ -157,20 +295,18 @@ $('#bt-connect').addEventListener('click', async () => {
   btn.disabled = false;
   if (!r.ok) { msg.textContent = r.error; return; }
   msg.textContent = '';
-  await syncBt(r.data.serial);
+  await window.syncDirect(r.data.serial);
   toast(`${r.data.name} relié en Bluetooth`);
   closeAdd();
 });
 
-async function syncBt(select) {
-  const r = await api.btLinked();
-  if (r.ok) window.setBtDevices(r.data, select);
-}
-
-// Un téléphone Bluetooth qui se déconnecte disparaît de la liste.
+// Un téléphone relié sans adb qui se déconnecte disparaît de la liste.
 api.onCompanionState(({ serial, connected }) => {
-  if (serial.startsWith('bt:') && !connected) {
-    api.btDisconnect(serial).then(() => syncBt());
+  if (connected) return;
+  if (serial.startsWith('bt:')) {
+    api.btDisconnect(serial).then(() => window.syncDirect());
     toast('Liaison Bluetooth perdue', true);
+  } else if (serial.startsWith('net:') && serial !== `net:${pairingId}`) {
+    toast('Liaison Wi‑Fi perdue : reconnexion automatique dès que le téléphone est de retour.', true);
   }
 });

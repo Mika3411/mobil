@@ -380,8 +380,8 @@ async function loadPhotos(reset) {
   for (const p of list) {
     const cell = el('div', { className: 'photo', title: `${p.name}\n${new Date(p.date).toLocaleString('fr-FR')}` });
     cell.addEventListener('click', () => {
-      if (serial.startsWith('bt:')) {
-        toast('Copier la photo sur le PC demande le câble ou le Wi‑Fi (trop lent en Bluetooth).', true);
+      if (isDirect(serial)) {
+        toast('Copier la photo en taille réelle demande le câble ou le débogage sans fil pour l\'instant.', true);
         return;
       }
       call(api.pullFile(serial, p.path), d => `Copiée : ${d}`);
