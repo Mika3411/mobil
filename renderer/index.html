@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:">
+  <title>Mobil</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="logo">▣</span> Mobil</div>
+
+    <h3>Mes appareils</h3>
+    <ul id="device-list" class="device-list"></ul>
+    <p id="no-device" class="muted small">Aucun téléphone détecté. Branche-le en USB et accepte le débogage sur l'écran du téléphone.</p>
+
+    <details class="add-wifi">
+      <summary>Ajouter en Wi‑Fi</summary>
+      <form id="connect-form" class="stack">
+        <label>Adresse IP:port
+          <input id="connect-host" placeholder="192.168.1.42:5555" required>
+        </label>
+        <button type="submit">Se connecter</button>
+      </form>
+      <form id="pair-form" class="stack">
+        <p class="muted small">Android 11+ : Options pour les développeurs › Débogage sans fil › Associer avec un code.</p>
+        <label>Adresse d'association
+          <input id="pair-host" placeholder="192.168.1.42:37123" required>
+        </label>
+        <label>Code à 6 chiffres
+          <input id="pair-code" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
+        </label>
+        <button type="submit">Associer</button>
+      </form>
+    </details>
+
+    <div id="tools-warning" class="warning small" hidden></div>
+  </aside>
+
+  <main>
+    <section id="empty" class="empty">
+      <div class="empty-phone">📱</div>
+      <h1>Connecte ton téléphone</h1>
+      <ol>
+        <li>Sur le téléphone : Paramètres › À propos › appuie 7 fois sur « Numéro de build ».</li>
+        <li>Dans Options pour les développeurs, active « Débogage USB ».</li>
+        <li>Branche le câble USB et accepte l'autorisation qui s'affiche.</li>
+      </ol>
+    </section>
+
+    <section id="device" hidden>
+      <header class="device-header">
+        <div>
+          <h1 id="d-name">—</h1>
+          <p class="muted" id="d-sub">—</p>
+        </div>
+        <div class="stats">
+          <div class="stat"><span class="label">Batterie</span><span id="d-battery">—</span></div>
+          <div class="stat"><span class="label">Stockage</span><span id="d-storage">—</span></div>
+          <div class="stat"><span class="label">Connexion</span><span id="d-conn">—</span></div>
+        </div>
+      </header>
+
+      <div id="call-banner" class="call-banner" hidden>
+        <div>
+          <div class="call-state" id="call-state">Appel entrant</div>
+          <div class="call-who" id="call-who">—</div>
+        </div>
+        <div class="row">
+          <button id="call-answer" class="ok-btn">Décrocher</button>
+          <button id="call-end" class="danger">Raccrocher</button>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="home">Accueil</button>
+        <button class="tab" data-tab="messages">Messages <span class="count" id="count-messages" hidden></span></button>
+        <button class="tab" data-tab="calls">Appels</button>
+        <button class="tab" data-tab="notifs">Notifications <span class="count" id="count-notifs" hidden></span></button>
+        <button class="tab" data-tab="photos">Photos</button>
+        <span class="link-status" id="link-status" title="App compagnon">○ Compagnon</span>
+      </nav>
+
+      <div id="link-banner" class="link-banner" hidden>
+        <p id="link-msg">Ces fonctions utilisent l'app Mobil Compagnon sur le téléphone.</p>
+        <button id="link-connect" class="primary">Relier le téléphone</button>
+      </div>
+
+      <div class="pane" data-pane="home">
+      <div class="grid">
+        <div class="card mirror-card">
+          <h2>Écran du téléphone</h2>
+          <p class="muted small">Affiche l'écran dans une fenêtre et contrôle-le à la souris et au clavier. Copier‑coller et son inclus.</p>
+          <div class="options">
+            <label>Qualité
+              <select id="opt-size">
+                <option value="0">Maximale</option>
+                <option value="1600" selected>Haute (1600 px)</option>
+                <option value="1024">Moyenne (1024 px)</option>
+                <option value="720">Économique (720 px)</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" id="opt-screenoff"> Éteindre l'écran du téléphone</label>
+            <label class="check"><input type="checkbox" id="opt-awake" checked> Garder le téléphone éveillé</label>
+            <label class="check"><input type="checkbox" id="opt-noaudio"> Couper le son</label>
+            <label class="check"><input type="checkbox" id="opt-top"> Toujours au premier plan</label>
+            <label class="check"><input type="checkbox" id="opt-record"> Enregistrer en vidéo</label>
+          </div>
+          <button id="btn-mirror" class="primary big">Afficher l'écran</button>
+        </div>
+
+        <div class="card">
+          <h2>Raccourcis</h2>
+          <div class="keys">
+            <button data-key="back">◁ Retour</button>
+            <button data-key="home">○ Accueil</button>
+            <button data-key="recents">▢ Applis</button>
+            <button data-key="voldown">🔉 Vol −</button>
+            <button data-key="volup">🔊 Vol +</button>
+            <button data-key="power">⏻ Veille</button>
+          </div>
+          <div class="row">
+            <button id="btn-ring">🔔 Faire sonner le téléphone</button>
+          </div>
+          <div class="row">
+            <button id="btn-shot">📷 Capture d'écran</button>
+            <button id="btn-wifi">📶 Passer en Wi‑Fi</button>
+            <button id="btn-disconnect" hidden>Déconnecter</button>
+          </div>
+        </div>
+
+        <div class="card drop" id="drop">
+          <h2>Envoyer des fichiers</h2>
+          <p class="muted small">Glisse des fichiers ici : ils arrivent dans le dossier Téléchargements du téléphone. Les fichiers .apk sont installés.</p>
+          <button id="btn-pick">Choisir des fichiers…</button>
+          <ul id="send-log" class="log"></ul>
+        </div>
+
+        <div class="card files">
+          <div class="files-head">
+            <h2>Fichiers du téléphone</h2>
+            <div class="row">
+              <button id="btn-up" title="Dossier parent">↑</button>
+              <button id="btn-refresh-files" title="Actualiser">⟳</button>
+            </div>
+          </div>
+          <p class="path" id="files-path">/sdcard</p>
+          <ul id="files" class="file-list"></ul>
+          <p class="muted small">Double-clic sur un fichier pour le copier dans les Téléchargements du PC.</p>
+        </div>
+      </div>
+      </div>
+
+      <div class="pane" data-pane="messages" hidden>
+        <div class="split">
+          <div class="threads">
+            <div class="threads-head">
+              <input id="thread-search" placeholder="Rechercher…">
+              <button id="btn-new-sms" title="Nouveau message">✎</button>
+            </div>
+            <ul id="threads" class="list"></ul>
+          </div>
+          <div class="conversation">
+            <div class="conv-head" id="conv-head">
+              <span id="conv-title" class="muted">Choisis une conversation</span>
+              <input id="conv-to" placeholder="Numéro du destinataire" hidden>
+            </div>
+            <div id="messages" class="messages"></div>
+            <form id="sms-form" class="composer">
+              <textarea id="sms-body" rows="1" placeholder="Écris un SMS… (Entrée pour envoyer)" disabled></textarea>
+              <button type="submit" class="primary" id="sms-send" disabled>Envoyer</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div class="pane" data-pane="calls" hidden>
+        <div class="grid">
+          <div class="card">
+            <h2>Appeler</h2>
+            <form id="dial-form" class="row">
+              <input id="dial-number" placeholder="Numéro" inputmode="tel" class="dial-input">
+              <button type="submit" class="primary">📞 Appeler</button>
+            </form>
+            <p class="muted small">L'appel part du téléphone. Utilise le haut-parleur ou des écouteurs Bluetooth pour parler.</p>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <div class="files-head"><h2>Journal d'appels</h2><button id="calls-refresh" title="Actualiser">⟳</button></div>
+          <ul id="call-log" class="list"></ul>
+        </div>
+      </div>
+
+      <div class="pane" data-pane="notifs" hidden>
+        <div class="files-head">
+          <label class="check"><input type="checkbox" id="opt-toasts" checked> Afficher aussi dans Windows</label>
+          <div class="row" style="margin:0">
+            <button id="notifs-clear">Tout effacer</button>
+            <button id="notifs-refresh" title="Actualiser">⟳</button>
+          </div>
+        </div>
+        <ul id="notifs" class="notifs"></ul>
+      </div>
+
+      <div class="pane" data-pane="photos" hidden>
+        <div class="files-head">
+          <p class="muted small">Photos récentes. Clique sur une photo pour la copier dans les Téléchargements du PC.</p>
+          <button id="photos-refresh" title="Actualiser">⟳</button>
+        </div>
+        <div id="photos" class="photos"></div>
+        <button id="photos-more" hidden>Afficher plus</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+  <script src="phone.js"></script>
+</body>
+</html>

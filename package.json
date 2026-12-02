@@ -1,0 +1,28 @@
+{
+  "name": "mobil",
+  "productName": "Mobil",
+  "version": "0.2.0",
+  "description": "Utiliser son smartphone Android depuis son PC Windows",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "start": "electron .",
+    "test": "node --test \"test/**/*.test.js\"",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "app.mobil.desktop",
+    "productName": "Mobil",
+    "files": ["main.js", "preload.js", "src/**", "renderer/**"],
+    "extraResources": [
+      { "from": "vendor/scrcpy", "to": "scrcpy" },
+      { "from": "vendor/companion.apk", "to": "companion.apk" }
+    ],
+    "win": { "target": "portable" }
+  }
+}

@@ -1,0 +1,196 @@
+// Fine couche autour d'ADB : liste des appareils, infos, Wi‑Fi, fichiers, touches.
+const { execFile } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+
+let ADB = 'adb';
+function setAdbPath(p) { ADB = p; }
+function getAdbPath() { return ADB; }
+
+const SERIAL_RE = /^[\w.:\-\[\]%]+$/;
+const HOST_RE = /^[\w.\-\[\]:%]+$/;
+
+function checkSerial(serial) {
+  if (typeof serial !== 'string' || !SERIAL_RE.test(serial)) throw new Error('Appareil invalide');
+}
+
+// Met une chaîne entre apostrophes pour le shell du téléphone.
+function shQuote(s) {
+  return "'" + String(s).replace(/'/g, "'\\''") + "'";
+}
+
+function run(args, { serial, timeout = 20000, buffer = false } = {}) {
+  if (serial) { checkSerial(serial); args = ['-s', serial, ...args]; }
+  return new Promise((resolve, reject) => {
+    execFile(ADB, args, {
+      timeout,
+      maxBuffer: 64 * 1024 * 1024,
+      encoding: buffer ? 'buffer' : 'utf8',
+      windowsHide: true,
+    }, (err, stdout, stderr) => {
+      if (err) {
+        const msg = (stderr && stderr.toString().trim()) || err.message;
+        if (err.code === 'ENOENT') return reject(new Error("ADB introuvable. Lance « npm run setup » pour l'installer."));
+        return reject(new Error(msg));
+      }
+      resolve(stdout);
+    });
+  });
+}
+
+function parseDevices(out) {
+  return out.split(/\r?\n/).slice(1).map(l => l.trim()).filter(Boolean).map(line => {
+    const [serial, state, ...rest] = line.split(/\s+/);
+    const props = {};
+    for (const kv of rest) {
+      const i = kv.indexOf(':');
+      if (i > 0) props[kv.slice(0, i)] = kv.slice(i + 1);
+    }
+    return {
+      serial,
+      state, // device | unauthorized | offline
+      model: (props.model || '').replace(/_/g, ' '),
+      wifi: /:\d+$/.test(serial) || serial.includes('._adb-tls-connect.'),
+    };
+  });
+}
+
+async function listDevices() {
+  return parseDevices(await run(['devices', '-l'], { timeout: 8000 }));
+}
+
+function parseBattery(out) {
+  const level = /level:\s*(\d+)/.exec(out);
+  const status = /status:\s*(\d+)/.exec(out);
+  return {
+    level: level ? Number(level[1]) : null,
+    charging: status ? ['2', '5'].includes(status[1]) : false,
+  };
+}
+
+function parseWlanIp(out) {
+  const m = /inet\s+(\d+\.\d+\.\d+\.\d+)/.exec(out);
+  return m ? m[1] : null;
+}
+
+function parseDf(out) {
+  // Dernière ligne de « df -k /sdcard » : Filesystem 1K-blocks Used Available Use% Mounted
+  const lines = out.trim().split(/\r?\n/);
+  const cols = lines[lines.length - 1].trim().split(/\s+/);
+  const total = Number(cols[1]) * 1024, used = Number(cols[2]) * 1024;
+  if (!Number.isFinite(total) || !Number.isFinite(used)) return null;
+  return { total, used };
+}
+
+async function deviceInfo(serial) {
+  const sh = cmd => run(['shell', cmd], { serial }).catch(() => '');
+  const [manufacturer, model, android, battery, wlan, df] = await Promise.all([
+    sh('getprop ro.product.manufacturer'),
+    sh('getprop ro.product.model'),
+    sh('getprop ro.build.version.release'),
+    sh('dumpsys battery'),
+    sh('ip -f inet addr show wlan0'),
+    sh('df -k /sdcard'),
+  ]);
+  return {
+    serial,
+    manufacturer: manufacturer.trim(),
+    model: model.trim(),
+    android: android.trim(),
+    battery: parseBattery(battery),
+    ip: parseWlanIp(wlan),
+    storage: df ? parseDf(df) : null,
+  };
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Passe un appareil branché en USB sur une connexion Wi‑Fi (même réseau requis).
+async function switchToWifi(serial) {
+  const ip = parseWlanIp(await run(['shell', 'ip -f inet addr show wlan0'], { serial }));
+  if (!ip) throw new Error("Le téléphone n'est pas connecté au Wi‑Fi.");
+  await run(['tcpip', '5555'], { serial });
+  await sleep(2000);
+  return connect(`${ip}:5555`);
+}
+
+async function connect(host) {
+  if (!HOST_RE.test(host)) throw new Error('Adresse invalide');
+  const out = await run(['connect', host], { timeout: 15000 });
+  if (/cannot|failed|unable/i.test(out)) throw new Error(out.trim());
+  return out.trim();
+}
+
+// Appairage sans fil Android 11+ (Options développeur > Débogage sans fil > Associer avec un code).
+async function pair(host, code) {
+  if (!HOST_RE.test(host)) throw new Error('Adresse invalide');
+  if (!/^\d{6}$/.test(code)) throw new Error('Le code doit contenir 6 chiffres');
+  const out = await run(['pair', host, code], { timeout: 20000 });
+  if (!/success/i.test(out)) throw new Error(out.trim() || "Échec de l'appairage");
+  return out.trim();
+}
+
+async function disconnect(serial) {
+  checkSerial(serial);
+  return (await run(['disconnect', serial])).trim();
+}
+
+const REMOTE_DIR = '/sdcard/Download/';
+
+async function sendFile(serial, localPath) {
+  if (/\.apk$/i.test(localPath)) {
+    await run(['install', '-r', localPath], { serial, timeout: 180000 });
+    return { installed: true, name: path.basename(localPath) };
+  }
+  await run(['push', localPath, REMOTE_DIR], { serial, timeout: 600000 });
+  return { installed: false, name: path.basename(localPath), to: REMOTE_DIR };
+}
+
+function parseLs(out) {
+  return out.split(/\r?\n/).map(s => s.trim()).filter(Boolean).filter(n => !n.startsWith('ls:')).map(n => ({
+    name: n.replace(/\/$/, ''),
+    dir: n.endsWith('/'),
+  })).sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name));
+}
+
+function normRemote(dir) {
+  const p = path.posix.normalize('/' + String(dir || '/sdcard'));
+  if (!p.startsWith('/sdcard') && !p.startsWith('/storage')) throw new Error('Dossier non autorisé');
+  return p;
+}
+
+async function listFiles(serial, dir) {
+  const d = normRemote(dir);
+  return { dir: d, entries: parseLs(await run(['shell', `ls -1p ${shQuote(d)}`], { serial })) };
+}
+
+async function pullFile(serial, remotePath, localDir) {
+  const r = normRemote(remotePath);
+  await run(['pull', r, localDir], { serial, timeout: 600000 });
+  return path.join(localDir, path.posix.basename(r));
+}
+
+async function screenshot(serial, outPath) {
+  const png = await run(['exec-out', 'screencap', '-p'], { serial, buffer: true, timeout: 20000 });
+  fs.writeFileSync(outPath, png);
+  return outPath;
+}
+
+const KEYS = {
+  home: 'KEYCODE_HOME', back: 'KEYCODE_BACK', recents: 'KEYCODE_APP_SWITCH',
+  power: 'KEYCODE_POWER', volup: 'KEYCODE_VOLUME_UP', voldown: 'KEYCODE_VOLUME_DOWN',
+  mute: 'KEYCODE_VOLUME_MUTE',
+};
+
+async function key(serial, name) {
+  const code = KEYS[name];
+  if (!code) throw new Error('Touche inconnue');
+  await run(['shell', 'input', 'keyevent', code], { serial });
+}
+
+module.exports = {
+  setAdbPath, getAdbPath, run, listDevices, deviceInfo, switchToWifi, connect, pair, disconnect,
+  sendFile, listFiles, pullFile, screenshot, key,
+  // exportés pour les tests
+  parseDevices, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
+};

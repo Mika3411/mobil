@@ -1,0 +1,416 @@
+// Étape 2 : fonctions qui passent par l'app « Mobil Compagnon » du téléphone
+// (messages, appels, notifications, photos, faire sonner).
+// Utilise api, state, $, el, toast et call définis dans app.js.
+
+const link = { serial: null, connected: false, connecting: null, error: null };
+const notifs = new Map();          // key -> notification
+let threads = [];
+let currentThread = null;          // { threadId, address, name } ou { address } pour un nouveau message
+let photoOffset = 0;
+const thumbCache = new Map();
+let activeTab = 'home';
+
+// ---------- utilitaires ----------
+const fmtTime = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const fmtDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+
+function when(ts) {
+  const d = new Date(ts), now = new Date();
+  if (d.toDateString() === now.toDateString()) return fmtTime.format(d);
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Hier';
+  return fmtShort.format(d);
+}
+
+const digits = n => String(n || '').replace(/\D/g, '').slice(-9);
+const sameNumber = (a, b) => digits(a) && digits(a) === digits(b);
+const initials = s => (String(s || '?').match(/[\p{L}\d]/u) || ['#'])[0].toUpperCase();
+
+async function phone(cmd, params) {
+  if (!(await ensureLink())) throw new Error(link.error || "Le téléphone n'est pas relié");
+  const r = await api.phone(link.serial, cmd, params);
+  if (!r.ok) throw new Error(r.error);
+  return r.data;
+}
+
+async function tryPhone(cmd, params, okMsg) {
+  try {
+    const d = await phone(cmd, params);
+    if (okMsg) toast(okMsg);
+    return d;
+  } catch (err) {
+    toast(err.message, true);
+    return null;
+  }
+}
+
+// ---------- liaison avec le téléphone ----------
+function renderLinkStatus() {
+  const s = $('#link-status');
+  s.textContent = link.connected ? '● Compagnon relié' : (link.connecting ? '◌ Liaison…' : '○ Compagnon non relié');
+  s.classList.toggle('on', link.connected);
+  const needs = activeTab !== 'home' && !link.connected;
+  $('#link-banner').hidden = !needs;
+  if (needs) {
+    $('#link-msg').textContent = link.error ||
+      "Ces fonctions utilisent l'app Mobil Compagnon sur le téléphone. Mobil l'installe et la relie automatiquement.";
+    $('#link-connect').disabled = !!link.connecting;
+  }
+}
+
+async function ensureLink() {
+  if (!link.serial) return false;
+  if (link.connected) return true;
+  if (link.connecting) return link.connecting;
+  const serial = link.serial;
+  link.connecting = (async () => {
+    const r = await api.companionConnect(serial);
+    if (serial !== link.serial) return false;
+    link.connecting = null;
+    link.connected = r.ok;
+    link.error = r.ok ? null : r.error;
+    renderLinkStatus();
+    if (r.ok) onLinked();
+    return r.ok;
+  })();
+  renderLinkStatus();
+  return link.connecting;
+}
+
+function onLinked() {
+  refreshNotifs();
+  if (activeTab !== 'home') loadTab(activeTab);
+}
+
+window.onDeviceSelected = async serial => {
+  if (serial === link.serial) return;
+  Object.assign(link, { serial, connected: false, connecting: null, error: null });
+  notifs.clear(); threads = []; currentThread = null; photoOffset = 0;
+  renderNotifs(); renderThreads(); renderConversation([]);
+  $('#photos').replaceChildren();
+  $('#call-banner').hidden = true;
+  const st = await api.companionStatus(serial);
+  if (st.ok && st.data.connected) { link.connected = true; renderLinkStatus(); onLinked(); }
+  else ensureLink(); // liaison automatique, en silence
+};
+
+$('#link-connect').addEventListener('click', () => { link.error = null; ensureLink(); });
+
+api.onCompanionState(({ serial, connected }) => {
+  if (serial !== link.serial) return;
+  link.connected = connected;
+  if (!connected) link.error = 'Liaison avec le téléphone perdue.';
+  renderLinkStatus();
+});
+
+// ---------- onglets ----------
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+function showTab(name) {
+  activeTab = name;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.pane').forEach(p => { p.hidden = p.dataset.pane !== name; });
+  renderLinkStatus();
+  if (name === 'notifs') $('#count-notifs').hidden = true;
+  if (name !== 'home') loadTab(name);
+}
+
+async function loadTab(name) {
+  if (!(await ensureLink())) return;
+  if (name === 'messages') loadThreads();
+  if (name === 'calls') loadCallLog();
+  if (name === 'notifs') refreshNotifs();
+  if (name === 'photos' && !$('#photos').children.length) loadPhotos(true);
+}
+
+// ---------- événements envoyés par le téléphone ----------
+api.onCompanionEvent(({ serial, event, data }) => {
+  if (serial !== link.serial) return;
+  if (event === 'notification.posted') {
+    if (data.category === 'call') return;
+    const isNew = !notifs.has(data.key);
+    notifs.set(data.key, data);
+    renderNotifs();
+    if (isNew) {
+      if (activeTab !== 'notifs') bumpCount('#count-notifs');
+      desktopToast(data.title || data.app, data.text, data.icon, () => showTab('notifs'));
+    }
+  } else if (event === 'notification.removed') {
+    notifs.delete(data.key);
+    renderNotifs();
+  } else if (event === 'sms.received') {
+    if (activeTab !== 'messages') bumpCount('#count-messages');
+    loadThreads();
+    if (currentThread && sameNumber(currentThread.address, data.address)) openThread(currentThread, true);
+  } else if (event === 'call.state') {
+    showCall(data);
+  }
+});
+
+function bumpCount(sel) {
+  const c = $(sel);
+  c.textContent = String((Number(c.textContent) || 0) + 1);
+  c.hidden = false;
+}
+
+function desktopToast(title, body, icon, onClick) {
+  if (!$('#opt-toasts').checked || document.hasFocus()) return;
+  try {
+    const n = new Notification(title || 'Mobil', {
+      body: (body || '').slice(0, 250),
+      icon: icon ? `data:image/png;base64,${icon}` : undefined,
+      silent: false,
+    });
+    n.onclick = () => { api.focusWindow(); onClick && onClick(); };
+  } catch { /* notifications indisponibles */ }
+}
+
+// ---------- appels ----------
+let callState = 'idle';
+function showCall({ state: st, number, name }) {
+  const banner = $('#call-banner');
+  callState = st;
+  if (st === 'idle') { banner.hidden = true; loadCallLog(); return; }
+  banner.hidden = false;
+  $('#call-state').textContent = st === 'ringing' ? 'Appel entrant' : 'En communication';
+  $('#call-who').textContent = name || number || 'Numéro masqué';
+  $('#call-answer').hidden = st !== 'ringing';
+  if (st === 'ringing') desktopToast('Appel entrant', name || number || 'Numéro masqué', null, () => {});
+}
+
+$('#call-answer').addEventListener('click', () => tryPhone('call.answer'));
+$('#call-end').addEventListener('click', () => tryPhone('call.end'));
+
+$('#dial-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const n = $('#dial-number').value.trim();
+  if (n) await tryPhone('call.dial', { number: n }, `Appel vers ${n}…`);
+});
+
+async function loadCallLog() {
+  if (!link.connected) return;
+  const log = await tryPhone('calls.log', { limit: 100 });
+  if (!log) return;
+  const ul = $('#call-log');
+  ul.replaceChildren();
+  if (!log.length) ul.append(el('li', { className: 'empty-state', textContent: 'Aucun appel' }));
+  const icons = { incoming: '↙', outgoing: '↗', missed: '✗', rejected: '⊘', other: '·' };
+  const labels = { incoming: 'Reçu', outgoing: 'Émis', missed: 'Manqué', rejected: 'Refusé', other: '' };
+  for (const c of log) {
+    const dur = c.duration ? ` · ${Math.floor(c.duration / 60)} min ${c.duration % 60} s` : '';
+    const li = el('li', { title: 'Rappeler' },
+      el('div', { className: 'avatar', textContent: icons[c.type] }),
+      el('div', { className: 'grow' },
+        el('div', { className: 'title', textContent: c.name || c.number || 'Numéro masqué' }),
+        el('div', { className: 'sub', textContent: `${labels[c.type]}${dur}${c.name ? ' · ' + c.number : ''}` })),
+      el('span', { className: 'time', textContent: when(c.date) }));
+    if (c.type === 'missed') li.querySelector('.title').style.color = 'var(--err)';
+    if (c.number) li.addEventListener('click', () => { $('#dial-number').value = c.number; $('#dial-number').focus(); });
+    ul.append(li);
+  }
+}
+$('#calls-refresh').addEventListener('click', loadCallLog);
+
+// ---------- messages ----------
+async function loadThreads() {
+  if (!link.connected) return;
+  const t = await tryPhone('sms.threads', { limit: 80 });
+  if (!t) return;
+  threads = t;
+  renderThreads();
+}
+
+function renderThreads() {
+  const ul = $('#threads');
+  ul.replaceChildren();
+  const q = $('#thread-search').value.trim().toLowerCase();
+  const list = threads.filter(t => !q || (t.name || '').toLowerCase().includes(q) || t.address.includes(q) || t.snippet.toLowerCase().includes(q));
+  if (!list.length) ul.append(el('li', { className: 'empty-state', textContent: link.connected ? 'Aucune conversation' : '' }));
+  for (const t of list) {
+    const li = el('li', { className: (currentThread && currentThread.threadId === t.threadId ? 'active ' : '') + (t.unread ? 'unread' : '') },
+      el('div', { className: 'avatar', textContent: initials(t.name || t.address) }),
+      el('div', { className: 'grow' },
+        el('div', { className: 'title', textContent: t.name || t.address }),
+        el('div', { className: 'sub', textContent: t.snippet })),
+      el('span', { className: 'time', textContent: when(t.date) }));
+    li.addEventListener('click', () => openThread(t));
+    ul.append(li);
+  }
+}
+$('#thread-search').addEventListener('input', renderThreads);
+
+async function openThread(t, keepScroll = false) {
+  currentThread = t;
+  $('#conv-to').hidden = true;
+  $('#conv-title').hidden = false;
+  $('#conv-title').className = '';
+  $('#conv-title').textContent = t.name ? `${t.name} · ${t.address}` : t.address;
+  enableComposer(true);
+  renderThreads();
+  const msgs = await tryPhone('sms.messages', { threadId: t.threadId, limit: 300 });
+  if (msgs && currentThread === t) renderConversation(msgs, keepScroll);
+}
+
+function renderConversation(msgs) {
+  const box = $('#messages');
+  box.replaceChildren();
+  let lastDay = '';
+  for (const m of msgs) {
+    const day = new Date(m.date).toDateString();
+    if (day !== lastDay) { box.append(el('div', { className: 'day', textContent: fmtDay.format(new Date(m.date)) })); lastDay = day; }
+    box.append(el('div', { className: 'bubble' + (m.outgoing ? ' out' : '') },
+      m.body, el('span', { className: 't', textContent: fmtTime.format(new Date(m.date)) })));
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+function enableComposer(on) {
+  $('#sms-body').disabled = !on;
+  $('#sms-send').disabled = !on;
+  if (on) $('#sms-body').focus();
+}
+
+$('#btn-new-sms').addEventListener('click', () => {
+  currentThread = { address: '' };
+  renderThreads();
+  renderConversation([]);
+  $('#conv-title').hidden = true;
+  $('#conv-to').hidden = false;
+  $('#conv-to').value = '';
+  $('#conv-to').focus();
+  enableComposer(true);
+});
+
+$('#sms-body').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#sms-form').requestSubmit(); }
+});
+
+$('#sms-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = $('#sms-body').value.trim();
+  const to = currentThread && (currentThread.threadId ? currentThread.address : $('#conv-to').value.trim());
+  if (!body || !to) { if (!to) toast('Indique le numéro du destinataire', true); return; }
+  $('#sms-send').disabled = true;
+  const ok = await tryPhone('sms.send', { to, body });
+  $('#sms-send').disabled = false;
+  if (!ok) return;
+  $('#sms-body').value = '';
+  $('#messages').append(el('div', { className: 'bubble out' }, body, el('span', { className: 't', textContent: 'Envoi…' })));
+  $('#messages').scrollTop = $('#messages').scrollHeight;
+  // Le téléphone enregistre le SMS envoyé : on recharge pour l'afficher avec sa conversation.
+  setTimeout(async () => {
+    await loadThreads();
+    const t = threads.find(x => sameNumber(x.address, to));
+    if (t) openThread(t);
+  }, 2000);
+});
+
+// ---------- notifications ----------
+async function refreshNotifs() {
+  if (!link.connected) return;
+  const list = await tryPhone('notif.list');
+  if (!list) return;
+  notifs.clear();
+  for (const n of list) if (n.category !== 'call') notifs.set(n.key, n);
+  renderNotifs();
+}
+
+function renderNotifs() {
+  const ul = $('#notifs');
+  ul.replaceChildren();
+  const list = [...notifs.values()].sort((a, b) => b.time - a.time);
+  if (!list.length) ul.append(el('li', { className: 'empty-state', textContent: 'Aucune notification' }));
+  for (const n of list) {
+    const acts = el('div', { className: 'acts' });
+    let replyForm = null;
+    n.actions.forEach((a, i) => {
+      if (a.reply) return;
+      const b = el('button', { textContent: a.title });
+      b.addEventListener('click', () => tryPhone('notif.action', { key: n.key, index: i }));
+      acts.append(b);
+    });
+    if (n.actions.some(a => a.reply)) {
+      const input = el('input', { placeholder: 'Répondre…' });
+      replyForm = el('form', { className: 'reply' }, input, el('button', { type: 'submit', className: 'primary', textContent: 'Envoyer' }));
+      replyForm.addEventListener('submit', async e => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (text && await tryPhone('notif.reply', { key: n.key, text }, 'Réponse envoyée')) input.value = '';
+      });
+    }
+    const x = el('button', { className: 'x', title: 'Effacer', textContent: '✕' });
+    x.hidden = !n.clearable;
+    x.addEventListener('click', async () => {
+      if (await tryPhone('notif.dismiss', { key: n.key })) { notifs.delete(n.key); renderNotifs(); }
+    });
+    const icon = n.icon ? el('img', { src: `data:image/png;base64,${n.icon}`, alt: '' }) : el('div', { className: 'ph' });
+    ul.append(el('li', { className: 'notif' },
+      icon,
+      el('div', {},
+        el('div', { className: 'app', textContent: `${n.app} · ${when(n.time)}` }),
+        el('div', { className: 'title', textContent: n.title }),
+        el('div', { className: 'text', textContent: n.text }),
+        ...(acts.children.length ? [acts] : []),
+        ...(replyForm ? [replyForm] : [])),
+      x));
+  }
+}
+
+$('#notifs-refresh').addEventListener('click', refreshNotifs);
+$('#notifs-clear').addEventListener('click', async () => {
+  for (const n of [...notifs.values()].filter(n => n.clearable)) {
+    if (await tryPhone('notif.dismiss', { key: n.key })) notifs.delete(n.key);
+  }
+  renderNotifs();
+});
+
+// ---------- photos ----------
+const PAGE = 60;
+async function loadPhotos(reset) {
+  if (!link.connected) return;
+  if (reset) { photoOffset = 0; $('#photos').replaceChildren(); }
+  const serial = link.serial;
+  const list = await tryPhone('photos.list', { limit: PAGE, offset: photoOffset });
+  if (!list || serial !== link.serial) return;
+  photoOffset += list.length;
+  $('#photos-more').hidden = list.length < PAGE;
+  if (reset && !list.length) $('#photos').append(el('div', { className: 'empty-state', textContent: 'Aucune photo' }));
+  const queue = [];
+  for (const p of list) {
+    const cell = el('div', { className: 'photo', title: `${p.name}\n${new Date(p.date).toLocaleString('fr-FR')}` });
+    cell.addEventListener('click', () => call(api.pullFile(serial, p.path), d => `Copiée : ${d}`));
+    $('#photos').append(cell);
+    queue.push([p, cell]);
+  }
+  // Miniatures chargées 3 par 3 pour ne pas saturer la liaison.
+  const worker = async () => {
+    while (queue.length && serial === link.serial) {
+      const [p, cell] = queue.shift();
+      const key = `${serial}:${p.id}`;
+      let b64 = thumbCache.get(key);
+      if (!b64) {
+        const r = await api.phone(serial, 'photos.thumb', { photoId: p.id, size: 256 });
+        if (!r.ok) continue;
+        b64 = r.data;
+        thumbCache.set(key, b64);
+      }
+      cell.append(el('img', { src: `data:image/jpeg;base64,${b64}`, alt: p.name, loading: 'lazy' }));
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
+$('#photos-more').addEventListener('click', () => loadPhotos(false));
+$('#photos-refresh').addEventListener('click', () => loadPhotos(true));
+
+// ---------- faire sonner ----------
+let ringing = false;
+$('#btn-ring').addEventListener('click', async () => {
+  const ok = await tryPhone(ringing ? 'phone.stopRing' : 'phone.ring');
+  if (ok === null) return;
+  ringing = !ringing;
+  $('#btn-ring').textContent = ringing ? '🔕 Arrêter la sonnerie' : '🔔 Faire sonner le téléphone';
+  if (ringing) setTimeout(() => { ringing = false; $('#btn-ring').textContent = '🔔 Faire sonner le téléphone'; }, 30000);
+});
+
+renderLinkStatus();

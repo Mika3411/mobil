@@ -1,0 +1,265 @@
+const api = window.mobil;
+const $ = sel => document.querySelector(sel);
+
+const state = {
+  devices: [],
+  selected: null,
+  mirrors: new Set(),
+  dir: '/sdcard',
+};
+
+// ---------- utilitaires ----------
+let toastTimer;
+function toast(msg, isErr = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast' + (isErr ? ' err' : '');
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, isErr ? 7000 : 3500);
+}
+
+async function call(promise, okMsg) {
+  const r = await promise;
+  if (!r.ok) { toast(r.error, true); return null; }
+  if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r.data) : okMsg);
+  return r.data ?? true;
+}
+
+function el(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  for (const c of children) e.append(c);
+  return e;
+}
+
+function fmtBytes(n) {
+  if (!n) return '—';
+  const u = ['o', 'Ko', 'Mo', 'Go', 'To'];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(i > 2 ? 1 : 0)} ${u[i]}`;
+}
+
+const current = () => state.devices.find(d => d.serial === state.selected);
+
+// ---------- appareils ----------
+async function refreshDevices() {
+  const r = await api.listDevices();
+  if (!r.ok) {
+    showToolsWarning(r.error);
+    return;
+  }
+  const before = JSON.stringify(state.devices);
+  state.devices = r.data;
+  if (before === JSON.stringify(state.devices)) return;
+
+  const usable = state.devices.filter(d => d.state === 'device');
+  if (!state.devices.some(d => d.serial === state.selected)) {
+    state.selected = usable[0]?.serial || null;
+  }
+  renderDeviceList();
+  renderMain();
+}
+
+function renderDeviceList() {
+  const list = $('#device-list');
+  list.replaceChildren();
+  $('#no-device').hidden = state.devices.length > 0;
+  for (const d of state.devices) {
+    let badge;
+    if (d.state === 'device') badge = el('span', { className: 'badge ok', textContent: d.wifi ? 'Wi‑Fi' : 'USB' });
+    else if (d.state === 'unauthorized') badge = el('span', { className: 'badge warn', textContent: 'À autoriser' });
+    else badge = el('span', { className: 'badge', textContent: 'Hors ligne' });
+
+    const li = el('li', { className: d.serial === state.selected ? 'active' : '' },
+      el('div', {},
+        el('div', { className: 'name', textContent: d.model || 'Téléphone' }),
+        el('div', { className: 'meta', textContent: d.serial })),
+      badge);
+    li.addEventListener('click', () => {
+      if (d.state === 'unauthorized') {
+        toast("Déverrouille le téléphone et appuie sur « Autoriser » dans la fenêtre de débogage USB.");
+        return;
+      }
+      if (d.state !== 'device') return;
+      state.selected = d.serial;
+      renderDeviceList();
+      renderMain();
+    });
+    list.append(li);
+  }
+}
+
+async function renderMain() {
+  const d = current();
+  const ready = d && d.state === 'device';
+  $('#empty').hidden = !!ready;
+  $('#device').hidden = !ready;
+  if (!ready) return;
+
+  $('#d-name').textContent = d.model || 'Téléphone';
+  $('#d-sub').textContent = d.serial;
+  $('#d-conn').textContent = d.wifi ? 'Wi‑Fi' : 'USB';
+  $('#btn-wifi').hidden = d.wifi;
+  $('#btn-disconnect').hidden = !d.wifi;
+  updateMirrorButton();
+  state.dir = '/sdcard';
+  loadFiles();
+  loadInfo(d.serial);
+  if (window.onDeviceSelected) window.onDeviceSelected(d.serial);
+}
+
+async function loadInfo(serial) {
+  const r = await api.deviceInfo(serial);
+  if (!r.ok || serial !== state.selected) return;
+  const i = r.data;
+  const name = [i.manufacturer, i.model].filter(Boolean).join(' ');
+  if (name) $('#d-name').textContent = name.replace(/^(\w)/, c => c.toUpperCase());
+  $('#d-sub').textContent = `Android ${i.android || '?'}${i.ip ? ' · ' + i.ip : ''}`;
+  $('#d-battery').textContent = i.battery.level != null ? `${i.battery.level} %${i.battery.charging ? ' ⚡' : ''}` : '—';
+  $('#d-storage').textContent = i.storage ? `${fmtBytes(i.storage.used)} / ${fmtBytes(i.storage.total)}` : '—';
+}
+
+// ---------- miroir d'écran ----------
+function updateMirrorButton() {
+  const on = state.mirrors.has(state.selected);
+  const b = $('#btn-mirror');
+  b.textContent = on ? "Fermer l'écran" : "Afficher l'écran";
+  b.classList.toggle('danger', on);
+}
+
+$('#btn-mirror').addEventListener('click', async () => {
+  const d = current();
+  if (!d) return;
+  if (state.mirrors.has(d.serial)) { await call(api.stopMirror(d.serial)); return; }
+  const opts = {
+    maxSize: Number($('#opt-size').value),
+    bitrate: 8,
+    screenOff: $('#opt-screenoff').checked,
+    stayAwake: $('#opt-awake').checked,
+    noAudio: $('#opt-noaudio').checked,
+    alwaysOnTop: $('#opt-top').checked,
+    record: $('#opt-record').checked,
+  };
+  await call(api.startMirror(d.serial, opts, d.model || 'Mobil'));
+});
+
+api.onMirrorState(({ serial, running, error }) => {
+  if (running) state.mirrors.add(serial); else state.mirrors.delete(serial);
+  updateMirrorButton();
+  if (error) toast(error, true);
+});
+
+// ---------- raccourcis ----------
+document.querySelectorAll('[data-key]').forEach(b =>
+  b.addEventListener('click', () => state.selected && call(api.key(state.selected, b.dataset.key))));
+
+$('#btn-shot').addEventListener('click', () =>
+  call(api.screenshot(state.selected), p => `Capture enregistrée : ${p}`));
+
+$('#btn-wifi').addEventListener('click', async e => {
+  e.target.disabled = true;
+  toast('Passage en Wi‑Fi…');
+  const res = await call(api.switchToWifi(state.selected),
+    "Connecté en Wi‑Fi. Tu peux débrancher le câble.");
+  e.target.disabled = false;
+  if (res) refreshDevices();
+});
+
+$('#btn-disconnect').addEventListener('click', async () => {
+  await call(api.disconnect(state.selected), 'Déconnecté');
+  refreshDevices();
+});
+
+// ---------- connexion Wi‑Fi manuelle ----------
+$('#connect-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const host = $('#connect-host').value.trim();
+  await call(api.connect(host.includes(':') ? host : host + ':5555'), m => m);
+  refreshDevices();
+});
+
+$('#pair-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const ok = await call(api.pair($('#pair-host').value.trim(), $('#pair-code').value.trim()),
+    'Associé ! Saisis maintenant l\'adresse IP:port affichée sur le téléphone dans « Se connecter ».');
+  if (ok) $('#pair-code').value = '';
+});
+
+// ---------- envoi de fichiers ----------
+async function sendPaths(paths) {
+  if (!paths.length || !state.selected) return;
+  const log = $('#send-log');
+  for (const p of paths) {
+    const name = p.split(/[\\/]/).pop();
+    const li = el('li', { textContent: `⏳ ${name}` });
+    log.prepend(li);
+    const r = await api.sendFiles(state.selected, [p]);
+    const res = r.ok ? r.data[0] : { ok: false, error: r.error };
+    li.className = res.ok ? 'ok' : 'err';
+    li.textContent = res.ok
+      ? `✓ ${name} ${res.installed ? 'installé' : '→ Téléchargements'}`
+      : `✗ ${name} : ${res.error}`;
+  }
+  loadFiles();
+}
+
+const drop = $('#drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('over')));
+drop.addEventListener('drop', e => {
+  e.preventDefault();
+  sendPaths([...e.dataTransfer.files].map(f => api.pathForFile(f)).filter(Boolean));
+});
+// Évite que l'app navigue vers un fichier lâché ailleurs dans la fenêtre.
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+
+$('#btn-pick').addEventListener('click', async () => {
+  const paths = await call(api.pickFiles());
+  if (paths) sendPaths(paths);
+});
+
+// ---------- explorateur ----------
+async function loadFiles() {
+  const serial = state.selected;
+  if (!serial) return;
+  const r = await api.listFiles(serial, state.dir);
+  if (serial !== state.selected) return;
+  const list = $('#files');
+  list.replaceChildren();
+  if (!r.ok) { list.append(el('li', { className: 'muted', textContent: r.error })); return; }
+  state.dir = r.data.dir;
+  $('#files-path').textContent = state.dir;
+  if (!r.data.entries.length) list.append(el('li', { className: 'muted', textContent: 'Dossier vide' }));
+  for (const f of r.data.entries) {
+    const li = el('li', { textContent: `${f.dir ? '📁' : '📄'} ${f.name}`, title: f.dir ? 'Ouvrir' : 'Double-clic pour copier sur le PC' });
+    const full = state.dir.replace(/\/$/, '') + '/' + f.name;
+    if (f.dir) li.addEventListener('click', () => { state.dir = full; loadFiles(); });
+    else li.addEventListener('dblclick', () => call(api.pullFile(serial, full), p => `Copié : ${p}`));
+    list.append(li);
+  }
+}
+
+$('#btn-up').addEventListener('click', () => {
+  if (state.dir === '/sdcard' || state.dir === '/storage') return;
+  state.dir = state.dir.replace(/\/[^/]+\/?$/, '') || '/sdcard';
+  loadFiles();
+});
+$('#btn-refresh-files').addEventListener('click', loadFiles);
+
+// ---------- démarrage ----------
+function showToolsWarning(msg) {
+  const w = $('#tools-warning');
+  w.textContent = msg;
+  w.hidden = false;
+}
+
+(async () => {
+  const running = await api.runningMirrors();
+  if (running.ok) running.data.forEach(s => state.mirrors.add(s));
+  await refreshDevices();
+  setInterval(refreshDevices, 3000);
+  setInterval(() => state.selected && loadInfo(state.selected), 30000);
+})();

@@ -1,0 +1,99 @@
+# Mobil
+
+Utilise ton smartphone Android depuis ton PC Windows : écran, SMS, appels, notifications, photos et fichiers, en USB ou en Wi‑Fi. Gratuit et open source.
+
+> Version 0.2. Mobil s'appuie sur ADB et [scrcpy](https://github.com/Genymobile/scrcpy), et sur une petite app compagnon (« Mobil Compagnon ») que Mobil installe lui‑même sur le téléphone.
+
+## Fonctions
+
+### Avec l'app compagnon (installée et reliée automatiquement)
+
+- **Messages** : toutes tes conversations SMS, recherche, réponse et nouveau message depuis le PC.
+- **Appels** : bandeau d'appel entrant avec Décrocher / Raccrocher, appeler un numéro, journal d'appels. Le son de l'appel reste sur le téléphone (haut‑parleur ou écouteurs).
+- **Notifications** : en direct dans l'app et dans les notifications Windows. Réponse directe aux messageries qui le permettent (WhatsApp, Messenger, Signal, Telegram…), boutons d'action, effacement.
+- **Photos** : galerie des photos récentes, un clic pour copier la photo sur le PC.
+- **Faire sonner le téléphone** à plein volume pour le retrouver.
+
+### Sans rien installer sur le téléphone
+
+- **Écran du téléphone** dans une fenêtre du PC, contrôlable à la souris et au clavier, avec le son et le copier‑coller partagé (option : écran du téléphone éteint, enregistrement vidéo).
+- **USB ou Wi‑Fi** : bouton « Passer en Wi‑Fi » pour débrancher le câble, ou association sans fil Android 11+ avec un code.
+- **Envoi de fichiers** par glisser‑déposer vers le dossier Téléchargements du téléphone. Un `.apk` est installé directement.
+- **Explorateur** du stockage du téléphone : double-clic pour copier un fichier dans les Téléchargements du PC.
+- **Raccourcis** : retour, accueil, applis récentes, volume, veille, capture d'écran (enregistrée dans Images\Mobil).
+- Infos : batterie, stockage, version d'Android, adresse IP.
+
+## Installation (Windows)
+
+1. Installe [Node.js](https://nodejs.org) (version 20 ou plus récente).
+2. Ouvre un terminal dans ce dossier, puis :
+   ```
+   npm install
+   npm run setup
+   npm start
+   ```
+   `npm run setup` télécharge scrcpy 3.1 (qui contient adb) dans `vendor/`.
+
+Pour créer un `.exe` portable à partager : `npm run dist` (le fichier arrive dans `dist/`).
+
+### Compiler l'app compagnon
+
+Elle se trouve dans `android/`. Deux possibilités gratuites :
+
+- **Android Studio** : ouvre le dossier `android`, puis Build › Build APK(s). Copie ensuite `android/app/build/outputs/apk/release/app-release.apk` vers `vendor/companion.apk`.
+- **GitHub Actions** : pousse le projet sur GitHub. Le workflow `.github/workflows/build.yml` compile l'APK et l'`.exe` Windows, et publie une release à chaque tag `v*` (par exemple `v0.2.0`).
+
+Au démarrage, Mobil cherche l'APK dans `vendor/companion.apk` ou dans le dossier de sortie d'Android Studio, et l'installe sur le téléphone avec toutes ses autorisations. L'accès aux notifications est aussi activé automatiquement.
+
+Si quelqu'un installe l'APK à la main en touchant le fichier, Android 13+ peut bloquer l'accès aux notifications et aux SMS : il faut alors aller dans Infos sur l'appli › ⋮ › « Autoriser les paramètres restreints », puis ouvrir Mobil Compagnon et appuyer sur « Autoriser ».
+
+## Préparer le téléphone (une seule fois)
+
+1. Paramètres › À propos du téléphone › appuie 7 fois sur **Numéro de build**.
+2. Paramètres › Options pour les développeurs › active **Débogage USB**.
+3. Branche le câble USB, puis appuie sur **Autoriser** dans la fenêtre qui s'affiche sur le téléphone (coche « Toujours autoriser »).
+
+Sur certains Xiaomi, active aussi « Débogage USB (paramètres de sécurité) » pour pouvoir contrôler l'écran.
+
+## Raccourcis dans la fenêtre de l'écran
+
+| Action | Raccourci |
+|---|---|
+| Retour | clic droit |
+| Accueil | clic molette |
+| Plein écran | Alt + F |
+| Éteindre l'écran du téléphone (miroir actif) | Alt + O |
+| Rotation | Alt + ← / → |
+| Coller le texte du PC sur le téléphone | Ctrl + V |
+
+## Sécurité et vie privée
+
+- Tout passe par la connexion ADB (câble USB ou Wi‑Fi local). Rien ne transite par Internet ni par un serveur.
+- Sur le téléphone, l'app compagnon n'écoute que sur 127.0.0.1 : elle n'est pas joignable depuis le réseau.
+- Le PC lui transmet un jeton secret à chaque démarrage, pour qu'aucune autre appli du téléphone ne puisse s'y connecter. Seul adb peut démarrer son service.
+
+## Distribution
+
+- Google Play n'accepte pas les applis qui lisent les SMS et le journal d'appels sans être l'appli SMS par défaut. L'APK se distribue donc hors Play Store : GitHub Releases (prévu par le workflow) ou F‑Droid.
+- Avant une vraie publication, signe l'APK avec ta propre clé (Android Studio › Build › Generate Signed APK) au lieu de la clé de debug utilisée par défaut.
+- L'`.exe` n'est pas signé : Windows affiche « éditeur inconnu » au premier lancement (Informations complémentaires › Exécuter quand même). Un certificat de signature de code supprime cet avertissement, mais il est payant.
+
+## Structure du code
+
+```
+main.js            processus principal Electron (IPC, chemins des outils)
+preload.js         pont sécurisé entre l'interface et le processus principal
+src/adb.js         commandes ADB : appareils, infos, Wi‑Fi, fichiers, touches
+src/mirror.js      lancement et suivi des fenêtres scrcpy
+src/companion.js   liaison avec l'app compagnon (tunnel adb + JSON)
+renderer/          interface (HTML, CSS, JS) ; phone.js = messages, appels, notifications, photos
+android/           app compagnon Android (Kotlin, sans dépendance)
+scripts/setup.js   téléchargement de scrcpy + adb
+test/              tests (npm test)
+```
+
+## Limites connues
+
+- Le son des appels reste sur le téléphone : le faire passer par le PC demanderait un pilote Bluetooth Windows.
+- Les MMS (messages avec photo) et les messages RCS ne sont pas encore affichés, seulement les SMS.
+- iPhone non pris en charge (Apple ne le permet pas).

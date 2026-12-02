@@ -1,0 +1,64 @@
+# Compile l'app compagnon Android puis l'app Windows, et publie une release quand on pousse un tag v*.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compiler l'APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: companion-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+  windows:
+    needs: android
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/download-artifact@v4
+        with:
+          name: companion-apk
+          path: vendor
+      - name: Préparer
+        shell: pwsh
+        run: |
+          Rename-Item vendor/app-release.apk companion.apk
+          npm install
+          npm test
+          npm run setup
+      - name: Créer l'exécutable
+        run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobil-windows
+          path: dist/*.exe
+      - name: Publier la release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.exe
+            vendor/companion.apk
