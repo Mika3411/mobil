@@ -42,6 +42,20 @@ function download(url, dest, redirects = 5) {
   });
 }
 
+// Windows 10+ fournit tar.exe (qui sait lire les .zip) ; sinon on se rabat sur PowerShell.
+function extract(zipPath, dest) {
+  const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  if (fs.existsSync(tar)) {
+    execFileSync(tar, ['-xf', zipPath, '-C', dest], { stdio: 'inherit' });
+    return;
+  }
+  // PSModulePath vidé : évite de charger les modules de PowerShell 7 dans Windows PowerShell 5.
+  const env = { ...process.env };
+  delete env.PSModulePath;
+  execFileSync('powershell.exe', ['-NoProfile', '-Command',
+    `Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${dest}' -Force`], { stdio: 'inherit', env });
+}
+
 (async () => {
   fs.mkdirSync(vendor, { recursive: true });
   console.log(`Téléchargement de scrcpy ${VERSION}…`);
@@ -49,9 +63,10 @@ function download(url, dest, redirects = 5) {
   console.log('Extraction…');
   const tmp = path.join(vendor, 'tmp');
   fs.rmSync(tmp, { recursive: true, force: true });
-  execFileSync('powershell.exe', ['-NoProfile', '-Command',
-    `Expand-Archive -LiteralPath '${zip}' -DestinationPath '${tmp}' -Force`], { stdio: 'inherit' });
+  fs.mkdirSync(tmp, { recursive: true });
+  extract(zip, tmp);
   const inner = fs.readdirSync(tmp).find(n => n.startsWith('scrcpy'));
+  if (!inner) throw new Error("Archive scrcpy inattendue : dossier introuvable après extraction");
   fs.rmSync(target, { recursive: true, force: true });
   fs.renameSync(path.join(tmp, inner), target);
   fs.rmSync(tmp, { recursive: true, force: true });
