@@ -14,25 +14,7 @@
     <ul id="device-list" class="device-list"></ul>
     <p id="no-device" class="muted small">Aucun téléphone détecté. Branche-le en USB et accepte le débogage sur l'écran du téléphone.</p>
 
-    <details class="add-wifi">
-      <summary>Ajouter en Wi‑Fi</summary>
-      <form id="connect-form" class="stack">
-        <label>Adresse IP:port
-          <input id="connect-host" placeholder="192.168.1.42:5555" required>
-        </label>
-        <button type="submit">Se connecter</button>
-      </form>
-      <form id="pair-form" class="stack">
-        <p class="muted small">Android 11+ : Options pour les développeurs › Débogage sans fil › Associer avec un code.</p>
-        <label>Adresse d'association
-          <input id="pair-host" placeholder="192.168.1.42:37123" required>
-        </label>
-        <label>Code à 6 chiffres
-          <input id="pair-code" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
-        </label>
-        <button type="submit">Associer</button>
-      </form>
-    </details>
+    <button id="btn-add" class="primary add-btn">＋ Ajouter un téléphone</button>
 
     <div id="tools-warning" class="warning small" hidden></div>
   </aside>
@@ -46,6 +28,8 @@
         <li>Dans Options pour les développeurs, active « Débogage USB ».</li>
         <li>Branche le câble USB et accepte l'autorisation qui s'affiche.</li>
       </ol>
+      <p class="muted">Pas de câble sous la main ? Connecte-toi aussi en Wi‑Fi, par QR code ou en Bluetooth.</p>
+      <button id="btn-add-empty" class="primary">＋ Ajouter un téléphone</button>
     </section>
 
     <section id="device" hidden>
@@ -56,7 +40,7 @@
         </div>
         <div class="stats">
           <div class="stat"><span class="label">Batterie</span><span id="d-battery">—</span></div>
-          <div class="stat"><span class="label">Stockage</span><span id="d-storage">—</span></div>
+          <div class="stat adb-only"><span class="label">Stockage</span><span id="d-storage">—</span></div>
           <div class="stat"><span class="label">Connexion</span><span id="d-conn">—</span></div>
         </div>
       </header>
@@ -88,7 +72,7 @@
 
       <div class="pane" data-pane="home">
       <div class="grid">
-        <div class="card mirror-card">
+        <div class="card mirror-card adb-only">
           <h2>Écran du téléphone</h2>
           <p class="muted small">Affiche l'écran dans une fenêtre et contrôle-le à la souris et au clavier. Copier‑coller et son inclus.</p>
           <div class="options">
@@ -111,7 +95,7 @@
 
         <div class="card">
           <h2>Raccourcis</h2>
-          <div class="keys">
+          <div class="keys adb-only">
             <button data-key="back">◁ Retour</button>
             <button data-key="home">○ Accueil</button>
             <button data-key="recents">▢ Applis</button>
@@ -123,20 +107,20 @@
             <button id="btn-ring">🔔 Faire sonner le téléphone</button>
           </div>
           <div class="row">
-            <button id="btn-shot">📷 Capture d'écran</button>
-            <button id="btn-wifi">📶 Passer en Wi‑Fi</button>
+            <button id="btn-shot" class="adb-only">📷 Capture d'écran</button>
+            <button id="btn-wifi" class="adb-only">📶 Passer en Wi‑Fi</button>
             <button id="btn-disconnect" hidden>Déconnecter</button>
           </div>
         </div>
 
-        <div class="card drop" id="drop">
+        <div class="card drop adb-only" id="drop">
           <h2>Envoyer des fichiers</h2>
           <p class="muted small">Glisse des fichiers ici : ils arrivent dans le dossier Téléchargements du téléphone. Les fichiers .apk sont installés.</p>
           <button id="btn-pick">Choisir des fichiers…</button>
           <ul id="send-log" class="log"></ul>
         </div>
 
-        <div class="card files">
+        <div class="card files adb-only">
           <div class="files-head">
             <h2>Fichiers du téléphone</h2>
             <div class="row">
@@ -185,7 +169,7 @@
             <p class="muted small">L'appel part du téléphone. Utilise le haut-parleur ou des écouteurs Bluetooth pour parler.</p>
           </div>
         </div>
-        <div class="card" style="margin-top:16px">
+        <div class="card mt16">
           <div class="files-head"><h2>Journal d'appels</h2><button id="calls-refresh" title="Actualiser">⟳</button></div>
           <ul id="call-log" class="list"></ul>
         </div>
@@ -194,7 +178,7 @@
       <div class="pane" data-pane="notifs" hidden>
         <div class="files-head">
           <label class="check"><input type="checkbox" id="opt-toasts" checked> Afficher aussi dans Windows</label>
-          <div class="row" style="margin:0">
+          <div class="row m0">
             <button id="notifs-clear">Tout effacer</button>
             <button id="notifs-refresh" title="Actualiser">⟳</button>
           </div>
@@ -213,8 +197,96 @@
     </section>
   </main>
 
+  <dialog id="add-dialog" class="add-dialog">
+    <div class="dlg-head">
+      <h2>Ajouter un téléphone</h2>
+      <button id="add-close" class="x" title="Fermer">✕</button>
+    </div>
+    <nav class="tabs conn-tabs">
+      <button class="tab active" data-conn="usb">🔌 Câble</button>
+      <button class="tab" data-conn="wifi">📶 Wi‑Fi</button>
+      <button class="tab" data-conn="qr">▦ QR code</button>
+      <button class="tab" data-conn="bt">ᛒ Bluetooth</button>
+    </nav>
+
+    <section class="conn" data-conn-pane="usb">
+      <p><strong>Le plus simple et le plus rapide.</strong> Toutes les fonctions, y compris l'écran.</p>
+      <ol class="steps">
+        <li>Sur le téléphone : Paramètres › À propos › appuie 7 fois sur « Numéro de build ».</li>
+        <li>Dans Options pour les développeurs, active « Débogage USB ».</li>
+        <li>Branche le câble USB et appuie sur « Autoriser » sur le téléphone.</li>
+      </ol>
+      <p class="muted small">Le téléphone apparaît tout seul dans la liste à gauche.</p>
+    </section>
+
+    <section class="conn" data-conn-pane="wifi" hidden>
+      <p><strong>Sans câble, sur le même Wi‑Fi.</strong> Toutes les fonctions, y compris l'écran.</p>
+      <h3>Téléphones trouvés sur le réseau</h3>
+      <ul id="wifi-found" class="list compact"></ul>
+      <div class="cols">
+        <form id="pair-form" class="stack">
+          <h3>Associer avec un code</h3>
+          <p class="muted small">Android 11+ : Options pour les développeurs › Débogage sans fil › Associer avec un code.</p>
+          <label>Adresse d'association
+            <input id="pair-host" placeholder="192.168.1.42:37123" required>
+          </label>
+          <label>Code à 6 chiffres
+            <input id="pair-code" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
+          </label>
+          <button type="submit">Associer</button>
+        </form>
+        <form id="connect-form" class="stack">
+          <h3>Se connecter avec l'adresse</h3>
+          <p class="muted small">Adresse affichée dans Débogage sans fil, ou celle obtenue avec « Passer en Wi‑Fi » quand le câble est branché.</p>
+          <label>Adresse IP:port
+            <input id="connect-host" placeholder="192.168.1.42:5555" required>
+          </label>
+          <button type="submit">Se connecter</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="conn" data-conn-pane="qr" hidden>
+      <p><strong>Le Wi‑Fi sans rien taper</strong> (Android 11+, même réseau Wi‑Fi que le PC).</p>
+      <div class="qr-wrap">
+        <div class="qr-box"><img id="qr-img" alt="QR code d'association"></div>
+        <ol class="steps">
+          <li>Sur le téléphone : Options pour les développeurs › <strong>Débogage sans fil</strong> (active-le).</li>
+          <li>Appuie sur <strong>« Associer l'appareil avec un code QR »</strong>.</li>
+          <li>Scanne ce code.</li>
+        </ol>
+      </div>
+      <p id="qr-status" class="qr-status">Préparation du QR code…</p>
+      <button id="qr-retry" hidden>Nouveau QR code</button>
+    </section>
+
+    <section class="conn" data-conn-pane="bt" hidden>
+      <p><strong>Sans câble ni Wi‑Fi.</strong> Messages, appels, notifications et sonnerie. L'écran et les fichiers demandent le câble ou le Wi‑Fi (le Bluetooth est trop lent pour la vidéo).</p>
+      <ol class="steps">
+        <li>Relie ce téléphone <strong>une fois</strong> par câble ou Wi‑Fi : Mobil récupère sa clé de liaison.</li>
+        <li>Dans l'app Mobil Compagnon du téléphone, appuie sur « Activer la liaison Bluetooth ».</li>
+        <li>Appaire le téléphone dans Windows : Paramètres › Bluetooth et appareils › Ajouter un appareil.</li>
+        <li>Si aucun port n'apparaît ci-dessous : Paramètres Bluetooth › Plus d'options › Ports COM › Ajouter › Sortant › choisis le téléphone et le service « Mobil ».</li>
+      </ol>
+      <div class="cols">
+        <label class="stack">Téléphone
+          <select id="bt-phone"></select>
+        </label>
+        <label class="stack">Port Bluetooth
+          <select id="bt-port"></select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="bt-refresh">⟳ Actualiser</button>
+        <button id="bt-connect" class="primary">Se connecter en Bluetooth</button>
+      </div>
+      <p id="bt-msg" class="muted small"></p>
+    </section>
+  </dialog>
+
   <div id="toast" class="toast" hidden></div>
   <script src="app.js"></script>
   <script src="phone.js"></script>
+  <script src="connect.js"></script>
 </body>
 </html>

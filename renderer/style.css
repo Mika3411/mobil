@@ -196,3 +196,27 @@ button.ok-btn, button.ok-btn:hover:not(:disabled) { background: var(--ok); borde
 .photo:hover { border-color: var(--accent); }
 .empty-state { color: var(--muted); padding: 24px; text-align: center; }
 .dial-input { flex: 1; width: auto; min-width: 0; }
+
+/* ---------- ajout d'un téléphone : câble, Wi‑Fi, QR code, Bluetooth ---------- */
+.add-btn { width: 100%; margin-top: 16px; }
+.add-dialog { width: min(720px, 92vw); max-height: 88vh; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; }
+.add-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.dlg-head { display: flex; justify-content: space-between; align-items: center; }
+.dlg-head h2 { font-size: 18px; margin: 0; }
+.add-dialog .x { background: none; border: none; color: var(--muted); font-size: 16px; }
+.conn { padding-top: 4px; }
+.conn h3 { margin: 14px 0 6px; }
+.steps { color: #cfd4df; line-height: 1.7; padding-left: 20px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.cols .stack { margin-top: 0; }
+.list.compact li { padding: 8px 10px; }
+.qr-wrap { display: flex; gap: 20px; align-items: center; }
+.qr-box { background: #fff; padding: 10px; border-radius: 12px; width: 220px; height: 220px; flex: none; display: grid; place-items: center; }
+.qr-box img { width: 200px; height: 200px; }
+.qr-status { font-weight: 600; }
+.qr-status.ok { color: var(--ok); }
+.qr-status.err { color: var(--err); }
+.device-list .badge.bt { background: rgba(79, 140, 255, .15); color: var(--accent); }
+.adb-only.off { display: none; }
+.mt16 { margin-top: 16px; }
+.m0 { margin: 0; }

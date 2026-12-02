@@ -46,7 +46,7 @@ jobs:
         shell: pwsh
         run: |
           Rename-Item vendor/app-release.apk companion.apk
-          npm install
+          npm ci
           npm test
           npm run setup
       - name: Créer l'exécutable

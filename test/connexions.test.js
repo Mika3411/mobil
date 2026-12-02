@@ -1,0 +1,81 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Duplex } = require('stream');
+const a = require('../src/adb');
+const { Store } = require('../src/store');
+const { BluetoothLink } = require('../src/companion');
+const { isBluetoothPort } = require('../src/bluetooth');
+
+test('parseMdns', () => {
+  const out = `List of discovered mdns services
+adb-R58M123-AbCdEf\t_adb-tls-connect._tcp\t192.168.1.42:41245
+mobil-XyZ123\t_adb-tls-pairing._tcp.\t192.168.1.42:37011
+`;
+  assert.deepEqual(a.parseMdns(out), [
+    { name: 'adb-R58M123-AbCdEf', type: '_adb-tls-connect._tcp', address: '192.168.1.42:41245' },
+    { name: 'mobil-XyZ123', type: '_adb-tls-pairing._tcp', address: '192.168.1.42:37011' },
+  ]);
+});
+
+test('texte du QR code Android', () => {
+  assert.equal(a.qrPairingText('mobil-abc', 'secret'), 'WIFI:T:ADB;S:mobil-abc;P:secret;;');
+});
+
+test('Store garde la clé et le port', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobil-')), 'mobil.json');
+  const s = new Store(file);
+  s.rememberKey('dev1', 'k'.repeat(64), 'Google Pixel 8');
+  s.setPort('dev1', 'COM7');
+  const again = new Store(file);
+  assert.deepEqual(again.phones(), [{ id: 'dev1', name: 'Google Pixel 8', btPort: 'COM7', hasKey: true }]);
+  assert.equal(again.phone('dev1').key, 'k'.repeat(64));
+  again.forget('dev1');
+  assert.deepEqual(new Store(file).phones(), []);
+});
+
+test('reconnaît les ports Bluetooth Windows', () => {
+  assert.ok(isBluetoothPort({ path: 'COM7', pnpId: 'BTHENUM\\{00001101-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\\7&1' }));
+  assert.ok(!isBluetoothPort({ path: 'COM3', pnpId: 'USB\\VID_2341&PID_0043\\1' }));
+});
+
+// Faux téléphone Bluetooth : flux duplex qui répond au protocole.
+function fakeBtPhone(expectedKey) {
+  const phone = new Duplex({
+    read() {},
+    write(chunk, _enc, cb) {
+      for (const line of chunk.toString().split('\n').filter(Boolean)) {
+        const r = JSON.parse(line);
+        let reply;
+        if (r.cmd === 'hello') reply = r.token === expectedKey
+          ? { id: r.id, ok: true, data: { model: 'Pixel 8' } }
+          : { id: r.id, ok: false, error: 'Jeton refusé' };
+        else reply = { id: r.id, ok: true, data: { battery: { level: 50 } } };
+        this.push(JSON.stringify(reply) + '\n');
+      }
+      cb();
+    },
+  });
+  phone.close = () => phone.destroy();
+  return phone;
+}
+
+test('BluetoothLink : clé acceptée', async () => {
+  const link = new BluetoothLink('bt:dev1', { path: 'COM7', key: 'abc', openPort: async () => fakeBtPhone('abc') });
+  const info = await link.connect();
+  assert.equal(info.model, 'Pixel 8');
+  assert.equal((await link.request('status')).battery.level, 50);
+  await link.close();
+});
+
+test('BluetoothLink : sans clé, message clair', async () => {
+  const link = new BluetoothLink('bt:x', { path: 'COM7', key: null, openPort: async () => fakeBtPhone('abc') });
+  await assert.rejects(link.connect(), /une fois par câble ou Wi‑Fi/);
+});
+
+test('BluetoothLink : clé refusée', async () => {
+  const link = new BluetoothLink('bt:x', { path: 'COM7', key: 'mauvaise', openPort: async () => fakeBtPhone('abc') });
+  await assert.rejects(link.connect(), /refusé la clé/);
+});

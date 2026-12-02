@@ -10,7 +10,14 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import org.json.JSONObject
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothServerSocket
+import android.content.pm.PackageManager
+import java.io.Closeable
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
+import java.util.UUID
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
@@ -25,6 +32,8 @@ class BridgeService : Service() {
 
     companion object {
         const val PORT = 28183
+        /** Profil « port série » (SPP) : Windows le présente comme un port COM. */
+        val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private const val CHANNEL = "bridge"
         private const val TAG = "MobilBridge"
         @Volatile var token: String? = null
@@ -32,6 +41,7 @@ class BridgeService : Service() {
     }
 
     private var server: ServerSocket? = null
+    @Volatile private var btServer: BluetoothServerSocket? = null
     private lateinit var commands: Commands
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -41,18 +51,24 @@ class BridgeService : Service() {
         Hub.appContext = applicationContext
         commands = Commands(applicationContext)
         goForeground()
-        startServer()
         running = true
+        startServer()
+        startBluetooth()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.getStringExtra("token")?.takeIf { it.length >= 16 }?.let { token = it }
+        if (intent?.getBooleanExtra("bluetoothChanged", false) == true) {
+            stopBluetooth()
+            startBluetooth()
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = false
         try { server?.close() } catch (_: Exception) {}
+        stopBluetooth()
         for (c in Hub.clients) c.close()
         super.onDestroy()
     }
@@ -83,7 +99,9 @@ class BridgeService : Service() {
                 server = s
                 while (!s.isClosed) {
                     val socket = s.accept()
-                    thread(name = "mobil-client", isDaemon = true) { serve(socket) }
+                    thread(name = "mobil-client", isDaemon = true) {
+                        serve(socket.getInputStream(), socket.getOutputStream(), socket, "adb")
+                    }
                 }
             } catch (e: Exception) {
                 if (running) Log.e(TAG, "Serveur arrêté", e)
@@ -91,11 +109,47 @@ class BridgeService : Service() {
         }
     }
 
-    private fun serve(socket: Socket) {
-        val client = Client(socket)
+    /** Écoute Bluetooth (SPP) si l'utilisateur l'a activée dans l'app. */
+    private fun startBluetooth() {
+        if (!Prefs.bluetoothEnabled(this)) return
+        if (Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED) return
+        val adapter = getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        thread(name = "mobil-bt", isDaemon = true) {
+            while (running && Prefs.bluetoothEnabled(this)) {
+                try {
+                    if (!adapter.isEnabled) { Thread.sleep(5000); continue }
+                    val ss = adapter.listenUsingRfcommWithServiceRecord("Mobil", SPP_UUID)
+                    btServer = ss
+                    while (running) {
+                        val sock = ss.accept()
+                        thread(name = "mobil-bt-client", isDaemon = true) {
+                            serve(sock.inputStream, sock.outputStream, sock, "bluetooth")
+                        }
+                    }
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "Permission Bluetooth manquante", e)
+                    return@thread
+                } catch (e: Exception) {
+                    if (!running || btServer == null) return@thread
+                    Log.w(TAG, "Écoute Bluetooth interrompue, nouvel essai", e)
+                    try { Thread.sleep(3000) } catch (_: InterruptedException) { return@thread }
+                }
+            }
+        }
+    }
+
+    private fun stopBluetooth() {
+        val s = btServer
+        btServer = null
+        try { s?.close() } catch (_: Exception) {}
+    }
+
+    private fun serve(input: InputStream, output: OutputStream, closer: Closeable, transport: String) {
+        val client = Client(output, closer, transport)
         Hub.clients.add(client)
         try {
-            socket.getInputStream().bufferedReader(Charsets.UTF_8).useLines { lines ->
+            input.bufferedReader(Charsets.UTF_8).useLines { lines ->
                 for (line in lines) {
                     if (line.isBlank()) continue
                     val req = try { JSONObject(line) } catch (_: Exception) { continue }
@@ -104,7 +158,7 @@ class BridgeService : Service() {
                     val reply = JSONObject().put("id", id)
 
                     if (!client.authenticated) {
-                        if (cmd == "hello" && checkToken(req.optString("token"))) {
+                        if (cmd == "hello" && checkToken(req.optString("token"), transport)) {
                             client.authenticated = true
                             client.send(reply.put("ok", true).put("data", commands.hello()))
                         } else {
@@ -132,7 +186,15 @@ class BridgeService : Service() {
         }
     }
 
-    private fun checkToken(given: String): Boolean {
+    /**
+     * Par adb : jeton du démarrage ou clé de liaison.
+     * Par Bluetooth : uniquement la clé de liaison, reçue auparavant par câble ou Wi‑Fi.
+     */
+    private fun checkToken(given: String, transport: String): Boolean {
+        if (given.isEmpty()) return false
+        val key = Prefs.linkKey(this)
+        if (MessageDigest.isEqual(key.toByteArray(), given.toByteArray())) return true
+        if (transport != "adb") return false
         val expected = token ?: return false
         return MessageDigest.isEqual(expected.toByteArray(), given.toByteArray())
     }

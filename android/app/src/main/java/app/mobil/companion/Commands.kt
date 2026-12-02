@@ -32,6 +32,9 @@ class Commands(private val ctx: Context) {
 
     fun run(cmd: String, req: JSONObject): Any? = when (cmd) {
         "ping" -> "pong"
+        "link.key" -> JSONObject().put("key", Prefs.linkKey(ctx)).put("deviceId", deviceId())
+        "status" -> JSONObject().put("battery", battery()).put("model", Build.MODEL)
+            .put("manufacturer", Build.MANUFACTURER).put("android", Build.VERSION.RELEASE)
         "permissions" -> permissions()
         "sms.threads" -> smsThreads(req.optInt("limit", 60))
         "sms.messages" -> smsMessages(req.getLong("threadId"), req.optInt("limit", 200))
@@ -56,7 +59,13 @@ class Commands(private val ctx: Context) {
         .put("version", appVersion())
         .put("android", Build.VERSION.RELEASE)
         .put("model", Build.MODEL)
+        .put("manufacturer", Build.MANUFACTURER)
+        .put("deviceId", deviceId())
         .put("permissions", permissions())
+
+    @SuppressLint("HardwareIds")
+    fun deviceId(): String = android.provider.Settings.Secure.getString(ctx.contentResolver,
+        android.provider.Settings.Secure.ANDROID_ID) ?: "inconnu"
 
     private fun appVersion(): String = try {
         ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?"

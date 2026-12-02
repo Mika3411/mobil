@@ -4,6 +4,21 @@ Utilise ton smartphone Android depuis ton PC Windows : écran, SMS, appels, noti
 
 > Version 0.2. Mobil s'appuie sur ADB et [scrcpy](https://github.com/Genymobile/scrcpy), et sur une petite app compagnon (« Mobil Compagnon ») que Mobil installe lui‑même sur le téléphone.
 
+## Quatre façons de relier le téléphone
+
+Bouton « ＋ Ajouter un téléphone » dans Mobil :
+
+| Connexion | Ce qu'il faut | Fonctions |
+|---|---|---|
+| **Câble USB** | Débogage USB activé | Toutes, y compris l'écran et les fichiers |
+| **Wi‑Fi** | Même Wi‑Fi ; Débogage sans fil (Android 11+) avec un code, ou « Passer en Wi‑Fi » depuis le câble | Toutes |
+| **QR code** | Même Wi‑Fi, Android 11+ : Débogage sans fil › Associer avec un code QR, puis scanner l'écran du PC | Toutes |
+| **Bluetooth** | Téléphone relié une fois par câble/Wi‑Fi, appairé dans Windows, liaison Bluetooth activée dans Mobil Compagnon | Messages, appels, notifications, sonnerie, photos (aperçu) |
+
+Le Bluetooth est trop lent pour la vidéo : l'écran du téléphone et les transferts de fichiers demandent le câble ou le Wi‑Fi.
+
+Pour le Bluetooth, Windows doit présenter le téléphone comme un port COM. Si Mobil n'en trouve aucun : Paramètres Bluetooth › Plus d'options Bluetooth › Ports COM › Ajouter › Sortant › choisis le téléphone et le service « Mobil » (la liaison Bluetooth doit être activée dans l'app du téléphone à ce moment-là).
+
 ## Fonctions
 
 ### Avec l'app compagnon (installée et reliée automatiquement)
@@ -71,6 +86,7 @@ Sur certains Xiaomi, active aussi « Débogage USB (paramètres de sécurité) �
 - Tout passe par la connexion ADB (câble USB ou Wi‑Fi local). Rien ne transite par Internet ni par un serveur.
 - Sur le téléphone, l'app compagnon n'écoute que sur 127.0.0.1 : elle n'est pas joignable depuis le réseau.
 - Le PC lui transmet un jeton secret à chaque démarrage, pour qu'aucune autre appli du téléphone ne puisse s'y connecter. Seul adb peut démarrer son service.
+- En Bluetooth, seul un PC appairé peut se connecter, et il doit présenter la clé de liaison reçue lors d'une connexion par câble ou Wi‑Fi.
 
 ## Distribution
 
@@ -85,8 +101,11 @@ main.js            processus principal Electron (IPC, chemins des outils)
 preload.js         pont sécurisé entre l'interface et le processus principal
 src/adb.js         commandes ADB : appareils, infos, Wi‑Fi, fichiers, touches
 src/mirror.js      lancement et suivi des fenêtres scrcpy
-src/companion.js   liaison avec l'app compagnon (tunnel adb + JSON)
-renderer/          interface (HTML, CSS, JS) ; phone.js = messages, appels, notifications, photos
+src/companion.js   liaison avec l'app compagnon (tunnel adb ou Bluetooth, lignes JSON)
+src/qrpair.js      association Wi‑Fi par QR code (mDNS d'adb)
+src/bluetooth.js   ports série Bluetooth (SPP)
+src/store.js       téléphones connus et clés de liaison Bluetooth
+renderer/          interface (HTML, CSS, JS) ; phone.js = messages, appels, notifications, photos ; connect.js = ajout d'un téléphone
 android/           app compagnon Android (Kotlin, sans dépendance)
 scripts/setup.js   téléchargement de scrcpy + adb
 test/              tests (npm test)

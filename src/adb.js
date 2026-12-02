@@ -27,6 +27,8 @@ function run(args, { serial, timeout = 20000, buffer = false } = {}) {
       maxBuffer: 64 * 1024 * 1024,
       encoding: buffer ? 'buffer' : 'utf8',
       windowsHide: true,
+      // Découverte Wi‑Fi (mDNS) intégrée à adb, sans Bonjour.
+      env: { ...process.env, ADB_MDNS_OPENSCREEN: '1' },
     }, (err, stdout, stderr) => {
       if (err) {
         const msg = (stderr && stderr.toString().trim()) || err.message;
@@ -135,6 +137,25 @@ async function disconnect(serial) {
   return (await run(['disconnect', serial])).trim();
 }
 
+// ---------- découverte Wi‑Fi (mDNS) et association par QR code ----------
+
+// « adb mdns services » : nom<TAB>type<TAB>ip:port
+function parseMdns(out) {
+  return out.split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^List of/i.test(l)).map(l => {
+    const [name, type, address] = l.split(/\s+/);
+    return { name, type: (type || '').replace(/\.$/, ''), address };
+  }).filter(s => s.name && s.address && /:\d+$/.test(s.address));
+}
+
+async function mdnsServices() {
+  return parseMdns(await run(['mdns', 'services'], { timeout: 8000 }));
+}
+
+// Texte du QR code attendu par Android 11+ (Débogage sans fil › Associer avec un code QR).
+function qrPairingText(name, password) {
+  return `WIFI:T:ADB;S:${name};P:${password};;`;
+}
+
 const REMOTE_DIR = '/sdcard/Download/';
 
 async function sendFile(serial, localPath) {
@@ -189,7 +210,7 @@ async function key(serial, name) {
 }
 
 module.exports = {
-  setAdbPath, getAdbPath, run, listDevices, deviceInfo, switchToWifi, connect, pair, disconnect,
+  setAdbPath, getAdbPath, run, listDevices, mdnsServices, qrPairingText, parseMdns, deviceInfo, switchToWifi, connect, pair, disconnect,
   sendFile, listFiles, pullFile, screenshot, key,
   // exportés pour les tests
   parseDevices, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,

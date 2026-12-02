@@ -379,7 +379,13 @@ async function loadPhotos(reset) {
   const queue = [];
   for (const p of list) {
     const cell = el('div', { className: 'photo', title: `${p.name}\n${new Date(p.date).toLocaleString('fr-FR')}` });
-    cell.addEventListener('click', () => call(api.pullFile(serial, p.path), d => `Copiée : ${d}`));
+    cell.addEventListener('click', () => {
+      if (serial.startsWith('bt:')) {
+        toast('Copier la photo sur le PC demande le câble ou le Wi‑Fi (trop lent en Bluetooth).', true);
+        return;
+      }
+      call(api.pullFile(serial, p.path), d => `Copiée : ${d}`);
+    });
     $('#photos').append(cell);
     queue.push([p, cell]);
   }

@@ -19,6 +19,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
 
     private lateinit var list: LinearLayout
+    private lateinit var btBox: LinearLayout
     private val commands by lazy { Commands(applicationContext) }
 
     private data class Perm(val key: String, val title: String, val desc: String, val perms: Array<String>)
@@ -58,6 +59,11 @@ class MainActivity : Activity() {
         })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
+        btBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(24), 0, 0)
+        }
+        root.addView(btBox)
         root.addView(TextView(this).apply {
             text = "Tout passe par le câble USB ou par la connexion ADB : rien n'est envoyé sur Internet."
             textSize = 13f
@@ -78,6 +84,9 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == BT_REQUEST && grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            toggleBluetooth(true)
+        }
         render()
         // Après deux refus, Android n'affiche plus la demande : on ouvre les réglages de l'app.
         if (requestCode >= 100 && grantResults.any { it != android.content.pm.PackageManager.PERMISSION_GRANTED } &&
@@ -86,7 +95,49 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renderBluetooth() {
+        btBox.removeAllViews()
+        val on = Prefs.bluetoothEnabled(this)
+        btBox.addView(TextView(this).apply {
+            text = "Liaison Bluetooth"
+            textSize = 20f
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        btBox.addView(TextView(this).apply {
+            text = "Sans câble ni Wi‑Fi : messages, appels, notifications et sonnerie passent par le Bluetooth. " +
+                    "L'écran et les fichiers demandent le câble ou le Wi‑Fi.\n\n" +
+                    "1. Relie d'abord le téléphone une fois par câble ou Wi‑Fi (Mobil reçoit alors sa clé de liaison).\n" +
+                    "2. Appaire le téléphone avec ton PC dans les réglages Bluetooth de Windows.\n" +
+                    "3. Active la liaison ci-dessous, puis choisis « Bluetooth » dans Mobil sur le PC."
+            textSize = 13f
+            alpha = 0.8f
+            setPadding(0, dp(6), 0, dp(10))
+        })
+        btBox.addView(Button(this).apply {
+            text = if (on) "Désactiver la liaison Bluetooth" else "Activer la liaison Bluetooth"
+            setOnClickListener { toggleBluetooth(!on) }
+        })
+        if (on) btBox.addView(TextView(this).apply {
+            text = "✓ Le téléphone attend la connexion du PC en Bluetooth."
+            setTextColor(Color.rgb(46, 160, 100))
+            setPadding(0, dp(6), 0, 0)
+        })
+    }
+
+    private fun toggleBluetooth(on: Boolean) {
+        if (on && Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf("android.permission.BLUETOOTH_CONNECT"), BT_REQUEST)
+            return
+        }
+        Prefs.setBluetoothEnabled(this, on)
+        val i = Intent(this, BridgeService::class.java).putExtra("bluetoothChanged", true)
+        if (on) startForegroundService(i) else if (BridgeService.running) startService(i)
+        renderBluetooth()
+    }
+
     private fun render() {
+        renderBluetooth()
         list.removeAllViews()
         val state = commands.permissions()
         perms.forEachIndexed { i, p ->
@@ -125,6 +176,10 @@ class MainActivity : Activity() {
         } else {
             requestPermissions(p.perms, code)
         }
+    }
+
+    companion object {
+        private const val BT_REQUEST = 50
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()

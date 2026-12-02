@@ -3,6 +3,7 @@ const $ = sel => document.querySelector(sel);
 
 const state = {
   devices: [],
+  bt: [],          // téléphones reliés en Bluetooth (sans adb)
   selected: null,
   mirrors: new Set(),
   dir: '/sdcard',
@@ -51,7 +52,7 @@ async function refreshDevices() {
     return;
   }
   const before = JSON.stringify(state.devices);
-  state.devices = r.data;
+  state.devices = [...r.data, ...state.bt];
   if (before === JSON.stringify(state.devices)) return;
 
   const usable = state.devices.filter(d => d.state === 'device');
@@ -68,7 +69,8 @@ function renderDeviceList() {
   $('#no-device').hidden = state.devices.length > 0;
   for (const d of state.devices) {
     let badge;
-    if (d.state === 'device') badge = el('span', { className: 'badge ok', textContent: d.wifi ? 'Wi‑Fi' : 'USB' });
+    if (d.bt) badge = el('span', { className: 'badge bt', textContent: 'Bluetooth' });
+    else if (d.state === 'device') badge = el('span', { className: 'badge ok', textContent: d.wifi ? 'Wi‑Fi' : 'USB' });
     else if (d.state === 'unauthorized') badge = el('span', { className: 'badge warn', textContent: 'À autoriser' });
     else badge = el('span', { className: 'badge', textContent: 'Hors ligne' });
 
@@ -99,8 +101,16 @@ async function renderMain() {
   if (!ready) return;
 
   $('#d-name').textContent = d.model || 'Téléphone';
-  $('#d-sub').textContent = d.serial;
-  $('#d-conn').textContent = d.wifi ? 'Wi‑Fi' : 'USB';
+  $('#d-sub').textContent = d.bt ? `Bluetooth · ${d.port || ''}` : d.serial;
+  $('#d-conn').textContent = d.bt ? 'Bluetooth' : (d.wifi ? 'Wi‑Fi' : 'USB');
+  // En Bluetooth (sans adb) : ni écran, ni fichiers, ni touches.
+  document.querySelectorAll('.adb-only').forEach(e => e.classList.toggle('off', !!d.bt));
+  if (d.bt) {
+    $('#d-battery').textContent = '—';
+    loadInfo(d.serial);
+    if (window.onDeviceSelected) window.onDeviceSelected(d.serial, { bt: true });
+    return;
+  }
   $('#btn-wifi').hidden = d.wifi;
   $('#btn-disconnect').hidden = !d.wifi;
   updateMirrorButton();
@@ -111,6 +121,14 @@ async function renderMain() {
 }
 
 async function loadInfo(serial) {
+  if (serial.startsWith('bt:')) {
+    const s = await api.phone(serial, 'status');
+    if (!s.ok || serial !== state.selected) return;
+    const b = s.data.battery || {};
+    $('#d-battery').textContent = b.level != null ? `${b.level} %${b.charging ? ' ⚡' : ''}` : '—';
+    $('#d-sub').textContent = `Android ${s.data.android || '?'} · Bluetooth`;
+    return;
+  }
   const r = await api.deviceInfo(serial);
   if (!r.ok || serial !== state.selected) return;
   const i = r.data;
@@ -250,6 +268,14 @@ $('#btn-up').addEventListener('click', () => {
 $('#btn-refresh-files').addEventListener('click', loadFiles);
 
 // ---------- démarrage ----------
+// Appelé par connect.js quand un téléphone est relié ou délié en Bluetooth.
+window.setBtDevices = (list, select) => {
+  state.bt = list.map(p => ({ serial: p.serial, state: 'device', model: p.name, bt: true, port: p.port }));
+  if (select) state.selected = select;
+  state.devices = [];
+  refreshDevices();
+};
+
 function showToolsWarning(msg) {
   const w = $('#tools-warning');
   w.textContent = msg;

@@ -3,7 +3,13 @@ const path = require('path');
 const fs = require('fs');
 const adb = require('./src/adb');
 const { Mirror } = require('./src/mirror');
-const { CompanionLink } = require('./src/companion');
+const { CompanionLink, BluetoothLink } = require('./src/companion');
+const bluetooth = require('./src/bluetooth');
+const { QrPairing } = require('./src/qrpair');
+const { Store } = require('./src/store');
+const QRCode = require('qrcode');
+
+const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
 
 const exe = process.platform === 'win32' ? '.exe' : '';
 
@@ -39,12 +45,21 @@ const links = new Map(); // serial -> CompanionLink
 function getLink(serial) {
   let link = links.get(serial);
   if (!link) {
+    if (serial.startsWith('bt:')) throw new Error('Téléphone Bluetooth non connecté');
     link = new CompanionLink(serial, findApk());
-    link.on('state', st => send('companion:state', { serial, ...st }));
-    link.on('event', (event, data) => send('companion:event', { serial, event, data }));
-    links.set(serial, link);
+    link.on('key', k => {
+      try { store.rememberKey(k.deviceId, k.key, k.name); send('bt:phones', store.phones()); } catch { /* disque plein ? */ }
+    });
+    wireLink(link);
   }
   return link;
+}
+
+function wireLink(link) {
+  const serial = link.serial;
+  link.on('state', st => send('companion:state', { serial, ...st }));
+  link.on('event', (event, data) => send('companion:event', { serial, event, data }));
+  links.set(serial, link);
 }
 
 function send(channel, payload) {
@@ -103,11 +118,59 @@ handle('companion:status', serial => {
 });
 const ALLOWED = new Set(['permissions', 'sms.threads', 'sms.messages', 'sms.send', 'calls.log', 'call.dial',
   'call.answer', 'call.end', 'notif.list', 'notif.dismiss', 'notif.reply', 'notif.action',
-  'photos.list', 'photos.thumb', 'phone.ring', 'phone.stopRing']);
+  'photos.list', 'photos.thumb', 'phone.ring', 'phone.stopRing', 'status']);
 handle('companion:request', (serial, cmd, params) => {
   if (!ALLOWED.has(cmd)) throw new Error('Commande non autorisée');
   return getLink(serial).request(cmd, params || {});
 });
+// ---------- Bluetooth ----------
+handle('bt:available', () => bluetooth.available());
+handle('bt:ports', () => bluetooth.listPorts());
+handle('bt:phones', () => store.phones());
+handle('bt:forget', id => { store.forget(id); return store.phones(); });
+handle('bt:connect', async (phoneId, portPath) => {
+  const phone = store.phone(phoneId);
+  if (!phone) throw new Error('Téléphone inconnu : relie-le d\'abord une fois par câble ou Wi‑Fi.');
+  if (!/^[\w./\\:-]+$/.test(portPath || '')) throw new Error('Port invalide');
+  const serial = `bt:${phoneId}`;
+  const old = links.get(serial);
+  if (old) { old.removeAllListeners(); await old.close(); links.delete(serial); }
+  const link = new BluetoothLink(serial, { path: portPath, key: phone.key, openPort: bluetooth.openPort });
+  wireLink(link);
+  try {
+    await link.connect();
+  } catch (err) {
+    links.delete(serial);
+    throw err;
+  }
+  store.setPort(phoneId, portPath);
+  return { serial, name: phone.name, port: portPath };
+});
+handle('bt:disconnect', async serial => {
+  const l = links.get(serial);
+  if (l) { await l.close(); links.delete(serial); }
+});
+handle('bt:linked', () => [...links.values()]
+  .filter(l => l instanceof BluetoothLink && l.connected)
+  .map(l => ({ serial: l.serial, name: (store.phone(l.serial.slice(3)) || {}).name || 'Téléphone', port: l.path })));
+
+// ---------- Wi‑Fi : QR code et découverte ----------
+let qr = null;
+handle('qr:start', async () => {
+  if (qr) qr.cancel();
+  const session = new QrPairing();
+  qr = session;
+  const dataUrl = await QRCode.toDataURL(session.text, { margin: 1, width: 280, color: { dark: '#000000', light: '#ffffff' } });
+  session.on('status', status => qr === session && send('qr:status', { status }));
+  session.run()
+    .then(address => qr === session && send('qr:status', { status: 'done', address }))
+    .catch(err => qr === session && !session.cancelled && send('qr:status', { status: 'error', error: err.message }));
+  return { dataUrl, name: session.name };
+});
+handle('qr:cancel', () => { if (qr) qr.cancel(); qr = null; });
+handle('wifi:discover', async () => (await adb.mdnsServices())
+  .filter(s => s.type.startsWith('_adb-tls-connect')));
+
 handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 handle('mirror:start', (serial, opts, title) => {
