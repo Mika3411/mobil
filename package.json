@@ -17,6 +17,7 @@
   },
   "build": {
     "appId": "app.mobil.desktop",
+    "npmRebuild": false,
     "productName": "Mobil",
     "files": [
       "main.js",
