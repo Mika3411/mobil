@@ -364,7 +364,7 @@ window.mobilUi.onChange(big => {
 
 // ---------- applications : une seule app dans sa fenêtre, sur un écran virtuel ----------
 const RECENT_KEY = 'mobil.recentApps';
-const appsState = { serial: null, list: [], open: new Set() };
+const appsState = { serial: null, list: [], open: new Set(), icons: new Map(), selecting: false, sel: new Set(), links: new Set() };
 const readRecent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; } };
 function pushRecent(pkg) {
   const r = [pkg, ...readRecent().filter(p => p !== pkg)].slice(0, 8);
@@ -385,7 +385,9 @@ async function loadApps(force = false) {
   }
   const running = await api.appsRunning(serial);
   appsState.open = new Set(running.ok ? running.data : []);
+  await refreshShortcuts();
   renderApps();
+  loadAppIcons(serial);
 }
 
 function renderApps() {
@@ -401,11 +403,14 @@ function renderApps() {
   for (const a of list) {
     const isOpen = appsState.open.has(a.pkg);
     const open = el('button', { type: 'button', className: 'app-open' },
-      el('span', { className: 'app-ico', textContent: (a.label.match(/[\p{L}\d]/u) || ['?'])[0].toUpperCase() }),
+      appIcon(a),
       el('span', { className: 'app-name', textContent: a.label }),
       el('span', { className: 'app-state', textContent: isOpen ? '● Ouverte' : recent.includes(a.pkg) ? 'Récente' : '' }));
-    open.setAttribute('aria-label', `${isOpen ? 'Application ouverte' : 'Ouvrir'} ${a.label}`);
+    const picked = appsState.sel.has(a.pkg);
+    open.setAttribute('aria-label', appsState.selecting ? `${picked ? 'Choisie' : 'Choisir'} ${a.label}` : `${isOpen ? 'Application ouverte' : 'Ouvrir'} ${a.label}`);
+    if (appsState.selecting) open.setAttribute('aria-pressed', String(picked));
     open.addEventListener('click', async () => {
+      if (appsState.selecting) { toggleAppSel(a.pkg); return; }
       if (appsState.open.has(a.pkg)) { toast(`${a.label} est déjà ouverte dans sa fenêtre`); return; }
       pushRecent(a.pkg);
       open.disabled = true;
@@ -414,8 +419,8 @@ function renderApps() {
       if (!r.ok) toast(r.error, true);
       else toast(`${a.label} s'ouvre dans sa fenêtre…`);
     });
-    const tile = el('div', { className: 'app-tile' + (isOpen ? ' open' : '') }, open);
-    if (isOpen) {
+    const tile = el('div', { className: 'app-tile' + (isOpen ? ' open' : '') + (picked ? ' selected' : '') }, open);
+    if (isOpen && !appsState.selecting) {
       const close = el('button', { type: 'button', className: 'app-close', textContent: '✕ Fermer' });
       close.setAttribute('aria-label', `Fermer ${a.label}`);
       close.addEventListener('click', () => api.appClose(state.selected, a.pkg));
@@ -424,6 +429,110 @@ function renderApps() {
     grid.append(tile);
   }
 }
+
+// Logo de l'app (fourni par Mobil Compagnon), sinon sa première lettre.
+function appIcon(a) {
+  const png = appsState.icons.get(a.pkg);
+  if (png) return el('img', { className: 'app-ico', src: `data:image/png;base64,${png}`, alt: '' });
+  return el('span', { className: 'app-ico', textContent: (a.label.match(/[\p{L}\d]/u) || ['?'])[0].toUpperCase() });
+}
+
+async function loadAppIcons(serial) {
+  const missing = appsState.list.map(a => a.pkg).filter(p => !appsState.icons.has(p));
+  let changed = false;
+  for (let i = 0; i < missing.length; i += 40) {
+    if (serial !== state.selected) return;
+    const r = await api.phone(serial, 'apps.icons', { packages: missing.slice(i, i + 40), size: 96 });
+    if (!r.ok) return; // app compagnon trop ancienne ou pas reliée : on garde les lettres
+    for (const [pkg, png] of Object.entries(r.data || {})) if (typeof png === 'string' && png) { appsState.icons.set(pkg, png); changed = true; }
+  }
+  if (changed && serial === state.selected) renderApps();
+}
+
+// Sélection : choisir des apps pour créer leurs raccourcis sur le bureau du PC.
+function updateAppsBar() {
+  const n = appsState.sel.size;
+  $('#apps-bar').hidden = !appsState.selecting;
+  $('#apps-select').setAttribute('aria-pressed', String(appsState.selecting));
+  $('#apps-select').textContent = appsState.selecting ? '✓ Terminer' : '☑ Sélectionner';
+  $('#apps-shortcut').textContent = `🔗 Créer le raccourci (${n})`;
+  $('#apps-shortcut').disabled = !n;
+  const withLink = [...appsState.sel].filter(p => appsState.links.has(p)).length;
+  $('#apps-unshortcut').textContent = `✕ Supprimer le raccourci (${withLink})`;
+  $('#apps-unshortcut').disabled = !withLink;
+  $('#apps-uninstall').textContent = `⚠ Désinstaller (${n})`;
+  $('#apps-uninstall').disabled = !n;
+  if (!n || !appsState.selecting) $('#apps-confirm').hidden = true;
+}
+
+async function refreshShortcuts() {
+  const r = await api.appShortcuts();
+  appsState.links = new Set(r.ok ? r.data : []);
+}
+
+$('#apps-unshortcut').addEventListener('click', async () => {
+  const pkgs = [...appsState.sel].filter(p => appsState.links.has(p));
+  const r = await api.appRemoveShortcuts(pkgs);
+  if (!r.ok) { toast(r.error, true); return; }
+  await refreshShortcuts();
+  $('#apps-status').textContent = `${r.data} raccourci${r.data > 1 ? 's' : ''} retiré${r.data > 1 ? 's' : ''} du bureau`;
+  updateAppsBar();
+  renderApps();
+});
+
+// Désinstaller : confirmation qui nomme les apps ; le PC refuse les apps système et Mobil Compagnon.
+$('#apps-uninstall').addEventListener('click', () => {
+  const names = appsState.list.filter(a => appsState.sel.has(a.pkg)).map(a => a.label);
+  if (!names.length) return;
+  $('#apps-confirm-text').textContent = `Désinstaller du téléphone : ${names.join(', ')} ? ` +
+    'Leurs données seront effacées et ce n\'est pas réversible.';
+  $('#apps-confirm').hidden = false;
+  $('#apps-confirm-no').focus();
+});
+$('#apps-confirm-no').addEventListener('click', () => { $('#apps-confirm').hidden = true; });
+$('#apps-confirm-yes').addEventListener('click', async () => {
+  const pkgs = [...appsState.sel];
+  $('#apps-confirm').hidden = true;
+  if (!pkgs.length) return;
+  $('#apps-status').textContent = 'Désinstallation…';
+  const r = await api.appsUninstall(state.selected, pkgs);
+  if (!r.ok) { $('#apps-status').textContent = ''; toast(r.error, true); return; }
+  const ok = r.data.filter(x => x.ok);
+  const ko = r.data.filter(x => !x.ok);
+  $('#apps-status').textContent = (ok.length ? `Désinstallée${ok.length > 1 ? 's' : ''} : ${ok.map(x => x.label).join(', ')}. ` : '') +
+    (ko.length ? `Refusée${ko.length > 1 ? 's' : ''} : ${ko.map(x => `${x.label} (${x.error})`).join(' ; ')}` : '');
+  appsState.sel.clear();
+  await loadApps(true);
+  updateAppsBar();
+});
+function toggleAppSel(pkg) {
+  if (appsState.sel.has(pkg)) appsState.sel.delete(pkg); else appsState.sel.add(pkg);
+  updateAppsBar();
+  renderApps();
+}
+$('#apps-select').addEventListener('click', () => {
+  appsState.selecting = !appsState.selecting;
+  appsState.sel.clear();
+  $('#apps-status').textContent = '';
+  updateAppsBar();
+  renderApps();
+});
+$('#apps-all').addEventListener('click', () => { appsState.list.forEach(a => appsState.sel.add(a.pkg)); updateAppsBar(); renderApps(); });
+$('#apps-none').addEventListener('click', () => { appsState.sel.clear(); updateAppsBar(); renderApps(); });
+$('#apps-shortcut').addEventListener('click', async () => {
+  const chosen = appsState.list.filter(a => appsState.sel.has(a.pkg));
+  if (!chosen.length) return;
+  if (chosen.length > 12) { toast('12 raccourcis au maximum à la fois', true); return; }
+  let ok = 0;
+  for (const a of chosen) {
+    const r = await api.appShortcut(state.selected, a.pkg, a.label, appsState.icons.get(a.pkg) || null);
+    if (r.ok) ok++; else toast(r.error, true);
+  }
+  $('#apps-status').textContent = `${ok} raccourci${ok > 1 ? 's' : ''} créé${ok > 1 ? 's' : ''} sur le bureau du PC`;
+  await refreshShortcuts();
+  updateAppsBar();
+});
+api.onToast(({ text, err }) => toast(text, !!err));
 
 $('#apps-search').addEventListener('input', renderApps);
 $('#apps-refresh').addEventListener('click', () => loadApps(true));

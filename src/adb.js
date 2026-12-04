@@ -291,6 +291,33 @@ async function pullTrash(serial, name, localDir) {
   await run(['pull', `${TRASH_DIR}/${n}`, localDir], { serial, timeout: 120000 });
   return path.join(localDir, n);
 }
+const COMPANION_PKG = 'app.mobil.companion';
+const APP_PKG_RE = /^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$/;
+
+/** « package:com.exemple.app » par ligne -> ensemble des paquets. */
+function parsePmList(out) {
+  return new Set(String(out).split(/\r?\n/).map(l => l.trim()).filter(l => l.startsWith('package:'))
+    .map(l => l.slice(8).trim()).filter(p => APP_PKG_RE.test(p)));
+}
+
+/** Pourquoi une app ne peut pas être désinstallée par Mobil (null si elle le peut). */
+function uninstallRefusal(pkg, userPkgs) {
+  if (!APP_PKG_RE.test(String(pkg || ''))) return 'Application inconnue';
+  if (pkg === COMPANION_PKG) return 'Mobil Compagnon ne se désinstalle pas depuis Mobil';
+  if (!userPkgs.has(pkg)) return 'Application du système : elle ne peut pas être désinstallée';
+  return null;
+}
+
+/** Désinstalle une application installée par l'utilisateur (jamais une app système ni Mobil Compagnon). */
+async function uninstallApp(serial, pkg) {
+  const userPkgs = parsePmList(await run(['shell', 'pm list packages -3'], { serial }));
+  const why = uninstallRefusal(pkg, userPkgs);
+  if (why) throw new Error(why);
+  const out = await run(['uninstall', pkg], { serial, timeout: 60000 }).catch(err => String(err.message || err));
+  if (!/Success/.test(out)) throw new Error(`Désinstallation refusée par le téléphone : ${out.trim().split(/\r?\n/).pop()}`);
+  return true;
+}
+
 async function listFiles(serial, dir) {
   const d = normRemote(dir);
   return { dir: d, entries: parseLs(await run(['shell', `ls -1p ${shQuote(d)}`], { serial })) };
@@ -387,7 +414,7 @@ async function key(serial, name) {
 
 module.exports = {
   setAdbPath, getAdbPath, run, listDevices, mdnsServices, qrPairingText, parseMdns, deviceInfo, switchToWifi, connect, pair, disconnect,
-  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, contacts, trashPhoto, TRASH_DIR, listTrash, restoreTrash, purgeTrash, pullTrash, scroll,
+  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, contacts, trashPhoto, TRASH_DIR, listTrash, restoreTrash, purgeTrash, pullTrash, uninstallApp, scroll,
   // exportés pour les tests
-  parseDevices, parseWmSize, parseContacts, trashablePath, trashName, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
+  parseDevices, parseWmSize, parseContacts, trashablePath, trashName, parsePmList, uninstallRefusal, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
 };

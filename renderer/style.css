@@ -514,3 +514,7 @@ main { overflow: hidden; display: flex; flex-direction: column; padding: 20px 26
 .trash-dialog .trash-note { margin: 0; }
 .trash-grid.list li.selected { background: #222a3a; outline: 3px solid var(--accent); outline-offset: -3px; }
 .trash-name { display: grid; place-items: center; height: 100%; padding: 8px; font-size: 14px; color: var(--muted); text-align: center; word-break: break-all; }
+
+/* ---------- applications : logos et sélection ---------- */
+img.app-ico { object-fit: contain; background: transparent; }
+.app-tile.selected .app-open { border: 3px solid var(--accent); background: #222a3a; }

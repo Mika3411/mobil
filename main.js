@@ -141,7 +141,7 @@ handle('companion:status', serial => {
 });
 const ALLOWED = new Set(['permissions', 'sms.threads', 'sms.messages', 'sms.send', 'calls.log', 'call.dial',
   'call.answer', 'call.end', 'notif.list', 'notif.dismiss', 'notif.reply', 'notif.action',
-  'photos.list', 'photos.thumb', 'phone.ring', 'phone.stopRing', 'status', 'contacts.list']);
+  'photos.list', 'photos.thumb', 'phone.ring', 'phone.stopRing', 'status', 'contacts.list', 'apps.icons']);
 // Contacts du téléphone : par l'app compagnon ; si elle est trop ancienne et que le téléphone est relié par adb, lecture directe.
 handle('contacts:list', async serial => {
   try {
@@ -733,6 +733,117 @@ function stamp() {
   return new Date().toISOString().replace(/[:T]/g, '-').replace(/\..+/, '');
 }
 
+// ---------- raccourcis du bureau : « --mobil-app=<paquet> » ouvre directement une app du téléphone ----------
+const PKG_RE = /^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$/;
+const appArg = argv => {
+  const a = (argv || []).find(x => typeof x === 'string' && x.startsWith('--mobil-app='));
+  const pkg = a ? a.slice('--mobil-app='.length) : '';
+  return PKG_RE.test(pkg) ? pkg : null;
+};
+
+/** Ouvre l'app demandée par un raccourci dès qu'un téléphone relié par adb la propose (jusqu'à 1 minute d'attente). */
+async function openAppFromShortcut(pkg) {
+  for (let i = 0; i < 30; i++) {
+    try {
+      const devices = (await adb.listDevices()).filter(d => d.state === 'device');
+      for (const d of devices) {
+        if (!appsCache.has(d.serial)) appsCache.set(d.serial, await mirror.listApps(d.serial));
+        const known = appsCache.get(d.serial).find(a => a.pkg === pkg);
+        if (!known) continue;
+        const key = `${d.serial}#${pkg}`;
+        if (!mirror.running().includes(key)) mirror.start(d.serial, { app: pkg, maxSize: 1600 }, known.label, key);
+        return;
+      }
+    } catch { /* téléphone pas encore prêt */ }
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  if (win && !win.isDestroyed()) send('app:toast', { text: "L'application du raccourci n'a pas été trouvée sur le téléphone", err: true });
+}
+
+/** Icône Windows (.ico) à partir d'un PNG : un .ico peut contenir directement une image PNG. */
+function pngToIco(png) {
+  const head = Buffer.alloc(22);
+  head.writeUInt16LE(0, 0); head.writeUInt16LE(1, 2); head.writeUInt16LE(1, 4);
+  head.writeUInt8(0, 6); head.writeUInt8(0, 7); head.writeUInt8(0, 8); head.writeUInt8(0, 9);
+  head.writeUInt16LE(1, 10); head.writeUInt16LE(32, 12);
+  head.writeUInt32LE(png.length, 14); head.writeUInt32LE(22, 18);
+  return Buffer.concat([head, png]);
+}
+
+handle('apps:shortcut', (serial, pkg, label, iconPng) => {
+  if (process.platform !== 'win32') throw new Error('Raccourcis disponibles sous Windows seulement');
+  const known = (appsCache.get(serial) || []).find(a => a.pkg === pkg);
+  if (!known || !PKG_RE.test(pkg)) throw new Error('Application inconnue');
+  const name = safeName(`${String(label || known.label).slice(0, 60)} (téléphone)`, 'Application (téléphone)').replace(/\.lnk$/i, '');
+  const lnk = path.join(app.getPath('desktop'), `${name}.lnk`);
+  let icon = process.execPath;
+  if (typeof iconPng === 'string' && /^[A-Za-z0-9+/=]+$/.test(iconPng) && iconPng.length < 400000) {
+    const dir = path.join(app.getPath('userData'), 'icones');
+    fs.mkdirSync(dir, { recursive: true });
+    icon = path.join(dir, `${pkg}.ico`);
+    fs.writeFileSync(icon, pngToIco(Buffer.from(iconPng, 'base64')));
+  }
+  const args = app.isPackaged ? `--mobil-app=${pkg}` : `"${app.getAppPath()}" --mobil-app=${pkg}`;
+  const ok = shell.writeShortcutLink(lnk, 'create', {
+    target: process.execPath, args, icon, iconIndex: 0,
+    description: `Ouvre ${known.label} du téléphone avec Mobil`, cwd: app.isPackaged ? path.dirname(process.execPath) : app.getAppPath(),
+  });
+  if (!ok) throw new Error('Impossible de créer le raccourci');
+  return lnk;
+});
+
+/** Raccourcis de Mobil sur le bureau : { paquet: [chemins .lnk] } (seulement ceux qui lancent Mobil). */
+function desktopShortcuts() {
+  const out = {};
+  if (process.platform !== 'win32') return out;
+  const dir = app.getPath('desktop');
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => /\.lnk$/i.test(f)); } catch { return out; }
+  for (const f of files) {
+    const p = path.join(dir, f);
+    try {
+      const l = shell.readShortcutLink(p);
+      const m = /--mobil-app=([\w.]+)/.exec(l.args || '');
+      if (!m || path.resolve(l.target) !== path.resolve(process.execPath) || !PKG_RE.test(m[1])) continue;
+      (out[m[1]] = out[m[1]] || []).push(p);
+    } catch { /* pas un raccourci lisible */ }
+  }
+  return out;
+}
+handle('apps:shortcuts', () => Object.keys(desktopShortcuts()));
+handle('apps:removeShortcut', pkgs => {
+  const all = desktopShortcuts();
+  let n = 0;
+  for (const pkg of (Array.isArray(pkgs) ? pkgs : []).slice(0, 100)) {
+    for (const f of all[pkg] || []) { try { fs.unlinkSync(f); n++; } catch { /* déjà supprimé */ } }
+  }
+  return n;
+});
+
+// Désinstaller du téléphone : apps installées par l'utilisateur seulement, une à la fois, résultat par app.
+handle('apps:uninstall', async (serial, pkgs) => {
+  if (/^(bt|net):/.test(serial)) throw new Error('Désinstaller demande le câble ou le Wi‑Fi adb');
+  const results = [];
+  for (const pkg of (Array.isArray(pkgs) ? pkgs : []).slice(0, 20)) {
+    const label = ((appsCache.get(serial) || []).find(a => a.pkg === pkg) || {}).label || pkg;
+    try { await adb.uninstallApp(serial, pkg); results.push({ pkg, label, ok: true }); }
+    catch (err) { results.push({ pkg, label, ok: false, error: err.message }); }
+  }
+  appsCache.delete(serial);
+  return results;
+});
+
+// Une seule fenêtre Mobil : un raccourci lancé pendant que Mobil tourne lui transmet sa demande.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv) => {
+    const pkg = appArg(argv);
+    if (pkg) openAppFromShortcut(pkg);
+    else if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  });
+}
+
 // Nom affiché dans les notifications Windows.
 if (process.platform === 'win32') app.setAppUserModelId('app.mobil.desktop');
 app.whenReady().then(() => {
@@ -741,6 +852,8 @@ app.whenReady().then(() => {
   createWindow();
   setTimeout(autoConnect, 1500);
   setInterval(autoConnect, 12000);
+  const pkg = appArg(process.argv);
+  if (pkg) openAppFromShortcut(pkg);
 });
 app.on('window-all-closed', () => {
   mirror.stopAll();

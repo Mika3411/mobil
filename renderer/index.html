@@ -92,7 +92,21 @@
       <div class="pane" data-pane="apps" hidden>
         <div class="files-head contacts-head">
           <input id="apps-search" placeholder="Rechercher une application…" aria-label="Rechercher une application">
+          <button id="apps-select" aria-pressed="false" aria-label="Sélectionner des applications">☑ Sélectionner</button>
           <button id="apps-refresh" title="Actualiser" aria-label="Actualiser les applications">⟳</button>
+        </div>
+        <div class="photos-bar" id="apps-bar" hidden>
+          <button id="apps-all" aria-label="Sélectionner toutes les applications">Tout sélectionner</button>
+          <button id="apps-none" aria-label="Ne sélectionner aucune application">Aucune</button>
+          <button id="apps-shortcut" class="primary" aria-label="Créer le raccourci des applications choisies sur le bureau du PC" disabled>🔗 Créer le raccourci (0)</button>
+          <button id="apps-unshortcut" aria-label="Supprimer le raccourci des applications choisies sur le bureau du PC" disabled>✕ Supprimer le raccourci (0)</button>
+          <button id="apps-uninstall" class="danger" aria-label="Désinstaller du téléphone les applications choisies" disabled>⚠ Désinstaller (0)</button>
+          <span id="apps-status" class="photos-status" aria-live="polite"></span>
+        </div>
+        <div class="photos-confirm" id="apps-confirm" hidden>
+          <p id="apps-confirm-text"></p>
+          <button id="apps-confirm-yes" class="danger" aria-label="Oui, désinstaller du téléphone">Oui, désinstaller</button>
+          <button id="apps-confirm-no" aria-label="Annuler la désinstallation">Annuler</button>
         </div>
         <p class="muted small apps-note">L'application s'ouvre dans sa propre fenêtre sur le PC, sur un écran à part : le téléphone reste libre pour la personne qui le tient.</p>
         <div id="apps-grid" class="apps-grid"></div>

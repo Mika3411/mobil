@@ -112,3 +112,12 @@ test('corbeille : chemins de photos et noms de fichiers vérifiés', () => {
   assert.equal(a.trashName('IMG (2).jpg'), 'IMG (2).jpg');
   for (const bad of ['../x.jpg', 'a/b.jpg', '.mobil-index.json', '']) assert.throws(() => a.trashName(bad), bad);
 });
+
+test('désinstallation : jamais une app système ni Mobil Compagnon', () => {
+  const user = a.parsePmList('package:com.sand.aircast\npackage:app.mobil.companion\r\npackage:com.test.demo\nbruit\n');
+  assert.deepEqual([...user].sort(), ['app.mobil.companion', 'com.sand.aircast', 'com.test.demo']);
+  assert.equal(a.uninstallRefusal('com.sand.aircast', user), null);
+  assert.match(a.uninstallRefusal('app.mobil.companion', user), /Compagnon/);
+  assert.match(a.uninstallRefusal('com.android.chrome', user), /système/);
+  assert.match(a.uninstallRefusal('com.x;rm -rf /', user), /inconnue/);
+});
