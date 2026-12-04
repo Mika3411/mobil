@@ -431,9 +431,8 @@ function openContactEdit(c) {
   $('#ce-numbers').replaceChildren(...((c && c.numbers.length ? c.numbers : ['']).map(numberRow)));
   for (const id of ['#ce-call', '#ce-sms', '#ce-delete']) $(id).hidden = !c || (id !== '#ce-delete' && !c.numbers.length);
   // Un contact lu sans l'app compagnon à jour (sans ses fiches brutes) se consulte seulement.
-  // Modifier et supprimer restent cachés tant que l'essai contrôlé avant/après n'a pas été refait
-  // avec Mobil Compagnon 9 (correctif du filtre contact_id sur Samsung).
-  const CONTACT_EDIT_ENABLED = false;
+  // Modifier et supprimer : rétablis après l'essai contrôlé avant/après avec Mobil Compagnon 12.
+  const CONTACT_EDIT_ENABLED = true;
   const readOnly = !!c && (!CONTACT_EDIT_ENABLED || !(Array.isArray(c.raws) && c.raws.length));
   if (readOnly) $('#ce-delete').hidden = true;
   $('#ce-save').hidden = readOnly;
@@ -443,7 +442,7 @@ function openContactEdit(c) {
     row.querySelector('input').readOnly = readOnly;
     row.querySelector('button').hidden = readOnly;
   }
-  if (readOnly) $('#ce-title').textContent = 'Fiche du contact (modification bientôt de retour)';
+  if (readOnly) $('#ce-title').textContent = 'Fiche du contact (mets à jour Mobil Compagnon pour la modifier)';
   $('#ce-actions').hidden = false;
   $('#ce-confirm').hidden = true;
   const dlg = $('#contact-edit');
