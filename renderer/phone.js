@@ -206,7 +206,7 @@ async function loadCallLog() {
         el('div', { className: 'sub', textContent: `${labels[c.type]}${dur}${c.name ? ' · ' + c.number : ''}` })),
       el('span', { className: 'time', textContent: when(c.date) }));
     if (c.type === 'missed') li.querySelector('.title').style.color = 'var(--err)';
-    if (c.number) li.addEventListener('click', () => { $('#dial-number').value = c.number; $('#dial-number').focus(); });
+    if (c.number) pressable(li, `Rappeler ${c.name || c.number}`, () => { $('#dial-number').value = c.number; $('#dial-number').focus(); });
     ul.append(li);
   }
 }
@@ -234,7 +234,7 @@ function renderThreads() {
         el('div', { className: 'title', textContent: t.name || t.address }),
         el('div', { className: 'sub', textContent: t.snippet })),
       el('span', { className: 'time', textContent: when(t.date) }));
-    li.addEventListener('click', () => openThread(t));
+    pressable(li, `Conversation ${t.name || t.address}`, () => openThread(t));
     ul.append(li);
   }
 }
@@ -379,7 +379,7 @@ async function loadPhotos(reset) {
   const queue = [];
   for (const p of list) {
     const cell = el('div', { className: 'photo', title: `${p.name}\n${new Date(p.date).toLocaleString('fr-FR')}` });
-    cell.addEventListener('click', () => {
+    pressable(cell, `Photo ${p.name}`, () => {
       if (isDirect(serial)) {
         toast('Copier la photo en taille réelle demande le câble ou le débogage sans fil pour l\'instant.', true);
         return;

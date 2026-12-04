@@ -19,7 +19,7 @@ function hideTip() {
 }
 
 document.querySelectorAll('[data-tip]').forEach(el => {
-  el.setAttribute('aria-label', el.dataset.tip);
+  el.setAttribute('aria-label', el.dataset.name || el.dataset.tip);
   el.addEventListener('mouseenter', () => { if (!errTimer) showTip(el, el.dataset.tip); });
   el.addEventListener('mouseleave', hideTip);
 });

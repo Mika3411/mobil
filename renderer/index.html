@@ -14,7 +14,7 @@
     <ul id="device-list" class="device-list"></ul>
     <p id="no-device" class="muted small">Aucun téléphone relié pour l'instant.</p>
 
-    <button id="btn-add" class="primary add-btn">＋ Ajouter un téléphone</button>
+    <button id="btn-add" class="primary add-btn" aria-label="Ajouter un téléphone">＋ Ajouter un téléphone</button>
 
     <div id="tools-warning" class="warning small" hidden></div>
   </aside>
@@ -28,7 +28,7 @@
         <li>Mets le téléphone sur le même Wi‑Fi que ce PC.</li>
         <li>Clique ci-dessous : ton téléphone apparaît, il suffit de le choisir.</li>
       </ol>
-      <button id="btn-add-empty" class="primary">＋ Ajouter un téléphone</button>
+      <button id="btn-add-empty" class="primary" aria-label="Ajouter un téléphone">＋ Ajouter un téléphone</button>
     </section>
 
     <section id="device" hidden>
@@ -97,19 +97,19 @@
         <div class="card">
           <h2>Raccourcis</h2>
           <div class="keys adb-only">
-            <button data-key="back">◁ Retour</button>
-            <button data-key="home">○ Accueil</button>
-            <button data-key="recents">▢ Applis</button>
-            <button data-key="voldown">🔉 Vol −</button>
-            <button data-key="volup">🔊 Vol +</button>
-            <button data-key="power">⏻ Veille</button>
+            <button data-key="back" aria-label="Retour">◁ Retour</button>
+            <button data-key="home" aria-label="Accueil">○ Accueil</button>
+            <button data-key="recents" aria-label="Applis">▢ Applis</button>
+            <button data-key="voldown" aria-label="Volume moins">🔉 Vol −</button>
+            <button data-key="volup" aria-label="Volume plus">🔊 Vol +</button>
+            <button data-key="power" aria-label="Veille">⏻ Veille</button>
           </div>
           <div class="row">
-            <button id="btn-ring">🔔 Faire sonner le téléphone</button>
+            <button id="btn-ring" aria-label="Faire sonner">🔔 Faire sonner le téléphone</button>
           </div>
           <div class="row">
-            <button id="btn-shot" class="adb-only">📷 Capture d'écran</button>
-            <button id="btn-wifi" class="adb-only">📶 Passer en Wi‑Fi</button>
+            <button id="btn-shot" class="adb-only" aria-label="Capture">📷 Capture d'écran</button>
+            <button id="btn-wifi" class="adb-only" aria-label="Passer en Wifi">📶 Passer en Wi‑Fi</button>
             <button id="btn-disconnect" hidden>Déconnecter</button>
           </div>
         </div>
@@ -125,13 +125,13 @@
           <div class="files-head">
             <h2>Fichiers du téléphone</h2>
             <div class="row">
-              <button id="btn-up" title="Dossier parent">↑</button>
-              <button id="btn-refresh-files" title="Actualiser">⟳</button>
+              <button id="btn-up" title="Dossier parent" aria-label="Dossier parent">↑</button>
+              <button id="btn-refresh-files" title="Actualiser" aria-label="Actualiser les fichiers">⟳</button>
             </div>
           </div>
           <p class="path" id="files-path">/sdcard</p>
           <ul id="files" class="file-list"></ul>
-          <p class="muted small">Double-clic sur un fichier pour le copier dans les Téléchargements du PC.</p>
+          <p class="muted small">Clique sur un fichier (ou dis « clic » suivi de son nom) pour le copier dans les Téléchargements du PC.</p>
         </div>
       </div>
       </div>
@@ -140,19 +140,19 @@
         <div class="split">
           <div class="threads">
             <div class="threads-head">
-              <input id="thread-search" placeholder="Rechercher…">
-              <button id="btn-new-sms" title="Nouveau message">✎</button>
+              <input id="thread-search" placeholder="Rechercher…" aria-label="Rechercher une conversation">
+              <button id="btn-new-sms" title="Nouveau message" aria-label="Nouveau message">✎</button>
             </div>
             <ul id="threads" class="list"></ul>
           </div>
           <div class="conversation">
             <div class="conv-head" id="conv-head">
               <span id="conv-title" class="muted">Choisis une conversation</span>
-              <input id="conv-to" placeholder="Numéro du destinataire" hidden>
+              <input id="conv-to" placeholder="Numéro du destinataire" aria-label="Numéro du destinataire" hidden>
             </div>
             <div id="messages" class="messages"></div>
             <form id="sms-form" class="composer">
-              <textarea id="sms-body" rows="1" placeholder="Écris un SMS… (Entrée pour envoyer)" disabled></textarea>
+              <textarea id="sms-body" rows="1" aria-label="Message" placeholder="Écris un SMS… (Entrée pour envoyer)" disabled></textarea>
               <button type="submit" class="primary" id="sms-send" disabled>Envoyer</button>
             </form>
           </div>
@@ -164,14 +164,14 @@
           <div class="card">
             <h2>Appeler</h2>
             <form id="dial-form" class="row">
-              <input id="dial-number" placeholder="Numéro" inputmode="tel" class="dial-input">
-              <button type="submit" class="primary">📞 Appeler</button>
+              <input id="dial-number" placeholder="Numéro" aria-label="Numéro à appeler" inputmode="tel" class="dial-input">
+              <button type="submit" class="primary" aria-label="Appeler">📞 Appeler</button>
             </form>
             <p class="muted small">L'appel part du téléphone. Utilise le haut-parleur ou des écouteurs Bluetooth pour parler.</p>
           </div>
         </div>
         <div class="card mt16">
-          <div class="files-head"><h2>Journal d'appels</h2><button id="calls-refresh" title="Actualiser">⟳</button></div>
+          <div class="files-head"><h2>Journal d'appels</h2><button id="calls-refresh" title="Actualiser" aria-label="Actualiser les appels">⟳</button></div>
           <ul id="call-log" class="list"></ul>
         </div>
       </div>
@@ -181,7 +181,7 @@
           <label class="check"><input type="checkbox" id="opt-toasts" checked> Afficher aussi dans Windows</label>
           <div class="row m0">
             <button id="notifs-clear">Tout effacer</button>
-            <button id="notifs-refresh" title="Actualiser">⟳</button>
+            <button id="notifs-refresh" title="Actualiser" aria-label="Actualiser les notifications">⟳</button>
           </div>
         </div>
         <ul id="notifs" class="notifs"></ul>
@@ -190,7 +190,7 @@
       <div class="pane" data-pane="photos" hidden>
         <div class="files-head">
           <p class="muted small">Photos récentes. Clique sur une photo pour la copier dans les Téléchargements du PC.</p>
-          <button id="photos-refresh" title="Actualiser">⟳</button>
+          <button id="photos-refresh" title="Actualiser" aria-label="Actualiser les photos">⟳</button>
         </div>
         <div id="photos" class="photos"></div>
         <button id="photos-more" hidden>Afficher plus</button>
@@ -201,7 +201,7 @@
   <dialog id="add-dialog" class="add-dialog">
     <div class="dlg-head">
       <h2>Ajouter un téléphone</h2>
-      <button id="add-close" class="x" title="Fermer">✕</button>
+      <button id="add-close" class="x" title="Fermer" aria-label="Fermer">✕</button>
     </div>
     <section class="conn" data-conn-pane="nearby">
       <ul id="nearby-list" class="list nearby"></ul>
@@ -227,11 +227,11 @@
     </section>
 
     <nav class="tabs conn-tabs" id="conn-tabs" hidden>
-      <button class="tab" data-conn="nearby">📡 Autour</button>
-      <button class="tab" data-conn="usb">🔌 Câble</button>
-      <button class="tab" data-conn="wifi">📶 Wi‑Fi</button>
-      <button class="tab" data-conn="qr">▦ QR code</button>
-      <button class="tab" data-conn="bt">ᛒ Bluetooth</button>
+      <button class="tab" data-conn="nearby" aria-label="Autour">📡 Autour</button>
+      <button class="tab" data-conn="usb" aria-label="Câble">🔌 Câble</button>
+      <button class="tab" data-conn="wifi" aria-label="Wifi">📶 Wi‑Fi</button>
+      <button class="tab" data-conn="qr" aria-label="QR code">▦ QR code</button>
+      <button class="tab" data-conn="bt" aria-label="Bluetooth">ᛒ Bluetooth</button>
     </nav>
 
     <section class="conn" data-conn-pane="usb" hidden>
@@ -302,7 +302,7 @@
         </label>
       </div>
       <div class="row">
-        <button id="bt-refresh">⟳ Actualiser</button>
+        <button id="bt-refresh" aria-label="Actualiser Bluetooth">⟳ Actualiser</button>
         <button id="bt-connect" class="primary">Se connecter en Bluetooth</button>
       </div>
       <p id="bt-msg" class="muted small"></p>

@@ -45,7 +45,7 @@ button.primary:hover:not(:disabled) { background: var(--accent-2); }
 button.big { padding: 11px 18px; width: 100%; margin-top: 12px; }
 button.danger, button.danger:hover:not(:disabled) { background: var(--err); border-color: var(--err); }
 input { width: 100%; }
-input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus, select:focus, button:focus-visible, [role=button]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .sidebar {
   width: 260px;

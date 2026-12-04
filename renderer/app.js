@@ -10,6 +10,19 @@ const state = {
 };
 
 // ---------- utilitaires ----------
+/** Rend un élément de liste utilisable sans souris : la commande vocale de Windows (« clic … »),
+ *  le clavier (Tab puis Entrée) et les lecteurs d'écran le voient comme un bouton nommé. */
+function pressable(node, label, fn) {
+  node.setAttribute('role', 'button');
+  node.tabIndex = 0;
+  node.setAttribute('aria-label', label);
+  node.addEventListener('click', fn);
+  node.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); }
+  });
+  return node;
+}
+
 let toastTimer;
 function toast(msg, isErr = false) {
   const t = $('#toast');
@@ -80,7 +93,7 @@ function renderDeviceList() {
         el('div', { className: 'name', textContent: d.model || 'Téléphone' }),
         el('div', { className: 'meta', textContent: d.direct ? (d.detail || '') : d.serial })),
       badge);
-    li.addEventListener('click', () => {
+    pressable(li, `Choisir ${d.model || 'le téléphone'}`, () => {
       if (d.state === 'unauthorized') {
         toast("Déverrouille le téléphone et appuie sur « Autoriser » dans la fenêtre de débogage USB.");
         return;
@@ -255,10 +268,10 @@ async function loadFiles() {
   $('#files-path').textContent = state.dir;
   if (!r.data.entries.length) list.append(el('li', { className: 'muted', textContent: 'Dossier vide' }));
   for (const f of r.data.entries) {
-    const li = el('li', { textContent: `${f.dir ? '📁' : '📄'} ${f.name}`, title: f.dir ? 'Ouvrir' : 'Double-clic pour copier sur le PC' });
+    const li = el('li', { textContent: `${f.dir ? '📁' : '📄'} ${f.name}`, title: f.dir ? 'Ouvrir' : 'Copier sur le PC' });
     const full = state.dir.replace(/\/$/, '') + '/' + f.name;
-    if (f.dir) li.addEventListener('click', () => { state.dir = full; loadFiles(); });
-    else li.addEventListener('dblclick', () => call(api.pullFile(serial, full), p => `Copié : ${p}`));
+    if (f.dir) pressable(li, `Ouvrir ${f.name}`, () => { state.dir = full; loadFiles(); });
+    else pressable(li, `Copier ${f.name}`, () => call(api.pullFile(serial, full), p => `Copié : ${p}`));
     list.append(li);
   }
 }

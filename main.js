@@ -481,6 +481,8 @@ function stamp() {
 // Nom affiché dans les notifications Windows.
 if (process.platform === 'win32') app.setAppUserModelId('app.mobil.desktop');
 app.whenReady().then(() => {
+  // Expose tous les boutons à la commande vocale de Windows (Accès vocal) et aux lecteurs d'écran.
+  app.setAccessibilitySupportEnabled(true);
   createWindow();
   setTimeout(autoConnect, 1500);
   setInterval(autoConnect, 12000);
