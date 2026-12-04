@@ -4,6 +4,7 @@ const os = require('os');
 const fs = require('fs');
 const adb = require('./src/adb');
 const { Mirror } = require('./src/mirror');
+const { followWindow } = require('./src/follow');
 const { CompanionLink, BluetoothLink } = require('./src/companion');
 const bluetooth = require('./src/bluetooth');
 const { QrPairing } = require('./src/qrpair');
@@ -328,9 +329,10 @@ handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); 
 
 // ---------- barre de boutons à côté de l'écran du téléphone ----------
 const TOOLBAR_W = 64;
-const TOOLBAR_H = 12 * 50 + 30;
+const TOOLBAR_H = 12 * 50 + 12;
 const HINT_W = 190; // place prise à droite par la bulle d'aide au survol
 const toolbars = new Map(); // serial -> BrowserWindow
+const followers = new Map(); // serial -> suivi de la fenêtre scrcpy
 
 /** Place l'écran du téléphone au centre et garde la place de la barre à sa droite. */
 async function mirrorLayout(serial, maxSize) {
@@ -343,7 +345,7 @@ async function mirrorLayout(serial, maxSize) {
   const w = Math.round(h * ratio);
   const x = area.x + Math.round((area.width - w - TOOLBAR_W - 24) / 2);
   const y = area.y + 40;
-  return { windowX: x, windowY: y, windowHeight: h, toolbarX: x + w + 20, toolbarY: y };
+  return { windowX: x, windowY: y, windowHeight: h, toolbarX: x + w, toolbarY: y };
 }
 
 function openToolbar(serial, x, y) {
@@ -362,9 +364,31 @@ function openToolbar(serial, x, y) {
   t.once('ready-to-show', () => t.showInactive());
   t.on('closed', () => { if (toolbars.get(serial) === t) toolbars.delete(serial); });
   toolbars.set(serial, t);
+  attachToolbar(serial, t);
+}
+
+/** Garde la barre collée au bord droit de la fenêtre du téléphone, même quand on la déplace. */
+function attachToolbar(serial, t) {
+  const h = t.getNativeWindowHandle();
+  const hwnd = h.length >= 8 ? h.readBigUInt64LE(0).toString() : h.readUInt32LE(0).toString();
+  const f = followWindow(mirror.pid(serial), hwnd);
+  followers.set(serial, f);
+  f.on('rect', r => {
+    if (t.isDestroyed()) return;
+    if (r.minimized || r.width <= 0) { t.hide(); return; }
+    const d = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r;
+    t.setPosition(Math.round(d.x + d.width), Math.round(d.y));
+    t.setAlwaysOnTop(r.foreground);
+    if (!t.isVisible()) t.showInactive();
+    if (r.foreground) t.moveTop();
+  });
+  f.on('log', m => console.error('[barre]', m.trim()));
 }
 
 function closeToolbar(serial) {
+  const f = followers.get(serial);
+  followers.delete(serial);
+  if (f) f.stop();
   const t = toolbars.get(serial);
   toolbars.delete(serial);
   if (t && !t.isDestroyed()) t.close();

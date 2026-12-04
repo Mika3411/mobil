@@ -63,6 +63,8 @@ class Mirror extends EventEmitter {
   }
 
   running() { return [...this.sessions.keys()]; }
+
+  pid(serial) { const p = this.sessions.get(serial); return p ? p.pid : 0; }
 }
 
 module.exports = { Mirror };

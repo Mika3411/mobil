@@ -97,3 +97,10 @@ test('défilement : glissement vers le haut ou le bas', () => {
   assert.deepEqual(a.scrollSwipe({ width: 1080, height: 2340 }, 'down'), [540, 810, 540, 324]);
   assert.deepEqual(a.scrollSwipe({ width: 2340, height: 1080 }, 'up'), [540, 324, 540, 810]);
 });
+
+test('suivi de la fenêtre : lecture des lignes', () => {
+  const f = require('../src/follow');
+  assert.deepEqual(f.parseLine('746 71 427 961 0 1'), { x: 746, y: 71, width: 427, height: 961, minimized: false, foreground: true });
+  assert.equal(f.parseLine('bla'), null);
+  assert.match(f.script(1234, '5678', 99), /\[IntPtr\]5678/);
+});
