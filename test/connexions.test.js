@@ -81,3 +81,13 @@ test('BluetoothLink : clé refusée', async () => {
   const link = new BluetoothLink('bt:x', { path: 'COM7', key: 'mauvaise', openPort: async () => fakeBtPhone('abc') });
   await assert.rejects(link.connect(), /refusé la clé/);
 });
+
+test("taille de l'écran et position de la fenêtre du téléphone", () => {
+  const a = require('../src/adb');
+  assert.deepEqual(a.parseWmSize('Physical size: 1080x2340\n'), { width: 1080, height: 2340 });
+  assert.deepEqual(a.parseWmSize('Physical size: 1080x2340\nOverride size: 720x1560\n'), { width: 720, height: 1560 });
+  assert.equal(a.parseWmSize('rien'), null);
+  const { Mirror } = require('../src/mirror');
+  const args = new Mirror().buildArgs('X', { windowX: 100.4, windowY: 40, windowHeight: 900 });
+  assert.deepEqual(args.slice(-6), ['--window-x', '100', '--window-y', '40', '--window-height', '900']);
+});

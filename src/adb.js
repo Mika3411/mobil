@@ -203,6 +203,25 @@ const KEYS = {
   mute: 'KEYCODE_VOLUME_MUTE',
 };
 
+/** Taille de l'écran (« wm size »), la taille forcée l'emporte sur la physique. */
+function parseWmSize(out) {
+  const pick = re => { const m = re.exec(out); return m ? { width: Number(m[1]), height: Number(m[2]) } : null; };
+  return pick(/Override size:\s*(\d+)x(\d+)/) || pick(/Physical size:\s*(\d+)x(\d+)/);
+}
+
+async function screenSize(serial) {
+  return parseWmSize(await run(['shell', 'wm', 'size'], { serial }));
+}
+
+/** Bascule le téléphone entre portrait et paysage (coupe la rotation automatique). */
+async function rotate(serial) {
+  const cur = (await run(['shell', 'settings', 'get', 'system', 'user_rotation'], { serial })).trim();
+  const next = cur === '1' || cur === '3' ? 0 : 1;
+  await run(['shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0'], { serial });
+  await run(['shell', 'settings', 'put', 'system', 'user_rotation', String(next)], { serial });
+  return next === 1 ? 'paysage' : 'portrait';
+}
+
 async function key(serial, name) {
   const code = KEYS[name];
   if (!code) throw new Error('Touche inconnue');
@@ -211,7 +230,7 @@ async function key(serial, name) {
 
 module.exports = {
   setAdbPath, getAdbPath, run, listDevices, mdnsServices, qrPairingText, parseMdns, deviceInfo, switchToWifi, connect, pair, disconnect,
-  sendFile, listFiles, pullFile, screenshot, key,
+  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate,
   // exportés pour les tests
-  parseDevices, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
+  parseDevices, parseWmSize, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
 };

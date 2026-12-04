@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -95,6 +95,8 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // Les barres de boutons ne doivent pas garder l'app ouverte une fois la fenêtre principale fermée.
+  win.on('closed', () => app.quit());
   // Les liens externes s'ouvrent dans le navigateur, jamais dans l'app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) shell.openExternal(url);
@@ -324,13 +326,87 @@ handle('wifi:discover', async () => (await adb.mdnsServices())
 
 handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
-handle('mirror:start', (serial, opts, title) => {
+// ---------- barre de boutons à côté de l'écran du téléphone ----------
+const TOOLBAR_W = 64;
+const TOOLBAR_H = 10 * 50 + 30;
+const toolbars = new Map(); // serial -> BrowserWindow
+
+/** Place l'écran du téléphone au centre et garde la place de la barre à sa droite. */
+async function mirrorLayout(serial, maxSize) {
+  const area = screen.getPrimaryDisplay().workArea;
+  let size = null;
+  try { size = await adb.screenSize(serial); } catch { /* taille inconnue */ }
+  const ratio = size && size.width && size.height ? Math.min(size.width, size.height) / Math.max(size.width, size.height) : 0.46;
+  let h = area.height - 90;
+  if (maxSize > 0) h = Math.min(h, maxSize);
+  const w = Math.round(h * ratio);
+  const x = area.x + Math.round((area.width - w - TOOLBAR_W - 24) / 2);
+  const y = area.y + 40;
+  return { windowX: x, windowY: y, windowHeight: h, toolbarX: x + w + 20, toolbarY: y };
+}
+
+function openToolbar(serial, x, y) {
+  closeToolbar(serial);
+  const t = new BrowserWindow({
+    x, y, width: TOOLBAR_W, height: TOOLBAR_H,
+    frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, alwaysOnTop: true, backgroundColor: '#16181d', show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'toolbar-preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+      additionalArguments: [`--mobil-serial=${serial}`],
+    },
+  });
+  t.loadFile(path.join(__dirname, 'renderer', 'toolbar.html'));
+  t.once('ready-to-show', () => t.showInactive());
+  t.on('closed', () => { if (toolbars.get(serial) === t) toolbars.delete(serial); });
+  toolbars.set(serial, t);
+}
+
+function closeToolbar(serial) {
+  const t = toolbars.get(serial);
+  toolbars.delete(serial);
+  if (t && !t.isDestroyed()) t.close();
+}
+
+mirror.on('stopped', e => closeToolbar(e.serial));
+
+handle('mirror:start', async (serial, opts, title) => {
   const o = { ...opts };
   if (o.record) {
     const dir = app.getPath('videos');
     o.recordPath = path.join(dir, `Mobil-${stamp()}.mp4`);
   }
-  return mirror.start(serial, o, title);
+  const layout = await mirrorLayout(serial, Number(o.maxSize) || 0);
+  Object.assign(o, { windowX: layout.windowX, windowY: layout.windowY, windowHeight: layout.windowHeight });
+  const started = mirror.start(serial, o, title);
+  if (started) openToolbar(serial, layout.toolbarX, layout.toolbarY);
+  return started;
+});
+
+// Boutons de la barre : mêmes actions que les raccourcis de la fenêtre principale.
+const TOOLBAR_ACTIONS = new Set(['back', 'home', 'recents', 'voldown', 'volup', 'power', 'ring', 'stopRing', 'shot', 'rotate', 'close']);
+handle('toolbar:action', async (serial, action) => {
+  if (!TOOLBAR_ACTIONS.has(action) || !mirror.running().includes(serial)) throw new Error('Action impossible');
+  if (action === 'close') return mirror.stop(serial);
+  if (action === 'rotate') return adb.rotate(serial);
+  if (action === 'shot') {
+    const dir = path.join(app.getPath('pictures'), 'Mobil');
+    fs.mkdirSync(dir, { recursive: true });
+    const out = await adb.screenshot(serial, path.join(dir, `capture-${stamp()}.png`));
+    shell.showItemInFolder(out);
+    return out;
+  }
+  if (action === 'ring') {
+    const l = links.get(serial);
+    if (!l || !l.connected) throw new Error("Faire sonner demande l'app Mobil Compagnon reliée");
+    return l.request('phone.ring');
+  }
+  if (action === 'stopRing') {
+    const l = links.get(serial);
+    return l && l.connected ? l.request('phone.stopRing') : null;
+  }
+  return adb.key(serial, action);
 });
 handle('mirror:stop', serial => mirror.stop(serial));
 handle('mirror:running', () => mirror.running());
@@ -375,6 +451,7 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => {
   mirror.stopAll();
+  for (const s of [...toolbars.keys()]) closeToolbar(s);
   for (const l of links.values()) l.close();
   app.quit();
 });

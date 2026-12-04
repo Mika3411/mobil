@@ -22,6 +22,9 @@ class Mirror extends EventEmitter {
     if (opts.alwaysOnTop) args.push('--always-on-top');
     if (opts.readOnly) args.push('--no-control');
     if (opts.recordPath) args.push('--record', opts.recordPath);
+    for (const [k, flag] of [['windowX', '--window-x'], ['windowY', '--window-y'], ['windowHeight', '--window-height']]) {
+      if (Number.isFinite(opts[k])) args.push(flag, String(Math.round(opts[k])));
+    }
     return args;
   }
 
