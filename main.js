@@ -328,7 +328,8 @@ handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); 
 
 // ---------- barre de boutons à côté de l'écran du téléphone ----------
 const TOOLBAR_W = 64;
-const TOOLBAR_H = 10 * 50 + 30;
+const TOOLBAR_H = 12 * 50 + 30;
+const HINT_W = 190; // place prise à droite par la bulle d'aide au survol
 const toolbars = new Map(); // serial -> BrowserWindow
 
 /** Place l'écran du téléphone au centre et garde la place de la barre à sa droite. */
@@ -350,7 +351,7 @@ function openToolbar(serial, x, y) {
   const t = new BrowserWindow({
     x, y, width: TOOLBAR_W, height: TOOLBAR_H,
     frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-    skipTaskbar: true, alwaysOnTop: true, backgroundColor: '#16181d', show: false,
+    skipTaskbar: true, alwaysOnTop: true, transparent: true, backgroundColor: '#00000000', show: false,
     webPreferences: {
       preload: path.join(__dirname, 'toolbar-preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -371,6 +372,15 @@ function closeToolbar(serial) {
 
 mirror.on('stopped', e => closeToolbar(e.serial));
 
+// La bulle d'aide s'affiche à droite de la barre : on élargit la fenêtre le temps du survol.
+ipcMain.on('toolbar:hint', (e, on) => {
+  const t = BrowserWindow.fromWebContents(e.sender);
+  if (!t || t.isDestroyed() || ![...toolbars.values()].includes(t)) return;
+  const b = t.getBounds();
+  const width = on ? TOOLBAR_W + HINT_W : TOOLBAR_W;
+  if (b.width !== width) t.setBounds({ x: b.x, y: b.y, width, height: TOOLBAR_H });
+});
+
 handle('mirror:start', async (serial, opts, title) => {
   const o = { ...opts };
   if (o.record) {
@@ -385,11 +395,13 @@ handle('mirror:start', async (serial, opts, title) => {
 });
 
 // Boutons de la barre : mêmes actions que les raccourcis de la fenêtre principale.
-const TOOLBAR_ACTIONS = new Set(['back', 'home', 'recents', 'voldown', 'volup', 'power', 'ring', 'stopRing', 'shot', 'rotate', 'close']);
+const TOOLBAR_ACTIONS = new Set(['back', 'home', 'recents', 'voldown', 'volup', 'power', 'ring', 'stopRing', 'shot', 'rotate', 'scrollUp', 'scrollDown', 'close']);
 handle('toolbar:action', async (serial, action) => {
   if (!TOOLBAR_ACTIONS.has(action) || !mirror.running().includes(serial)) throw new Error('Action impossible');
   if (action === 'close') return mirror.stop(serial);
   if (action === 'rotate') return adb.rotate(serial);
+  if (action === 'scrollUp') return adb.scroll(serial, 'up');
+  if (action === 'scrollDown') return adb.scroll(serial, 'down');
   if (action === 'shot') {
     const dir = path.join(app.getPath('pictures'), 'Mobil');
     fs.mkdirSync(dir, { recursive: true });

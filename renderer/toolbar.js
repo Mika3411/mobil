@@ -1,23 +1,44 @@
 // Barre de boutons collée à la fenêtre de l'écran du téléphone.
 let ringing = false;
-let msgTimer;
+let errTimer;
+const tip = document.getElementById('tip');
 
-function showError(text) {
-  const m = document.getElementById('msg');
-  m.textContent = text;
-  m.hidden = false;
-  clearTimeout(msgTimer);
-  msgTimer = setTimeout(() => { m.hidden = true; }, 4000);
+// Bulle d'aide à droite de la barre (la fenêtre s'élargit le temps de l'afficher).
+function showTip(el, text, isErr) {
+  const r = el.getBoundingClientRect();
+  tip.textContent = text;
+  tip.classList.toggle('err', !!isErr);
+  tip.style.top = Math.max(2, r.top + 4) + 'px';
+  tip.hidden = false;
+  window.mobilBar.hint(true);
+}
+function hideTip() {
+  if (errTimer) return; // une erreur reste affichée quelques secondes
+  tip.hidden = true;
+  window.mobilBar.hint(false);
+}
+
+document.querySelectorAll('[data-tip]').forEach(el => {
+  el.setAttribute('aria-label', el.dataset.tip);
+  el.addEventListener('mouseenter', () => { if (!errTimer) showTip(el, el.dataset.tip); });
+  el.addEventListener('mouseleave', hideTip);
+});
+
+function showError(el, text) {
+  clearTimeout(errTimer);
+  errTimer = null;
+  showTip(el, text, true);
+  errTimer = setTimeout(() => { errTimer = null; hideTip(); }, 4000);
 }
 
 document.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', async () => {
   let name = b.dataset.a;
   if (name === 'ring' && ringing) name = 'stopRing';
   const r = await window.mobilBar.action(name);
-  if (!r.ok) { showError(r.error); return; }
+  if (!r.ok) { showError(b, r.error); return; }
   if (name === 'ring' || name === 'stopRing') {
     ringing = name === 'ring';
     b.classList.toggle('on', ringing);
-    b.title = ringing ? 'Arrêter la sonnerie' : 'Faire sonner le téléphone';
+    b.dataset.tip = ringing ? 'Arrêter la sonnerie' : 'Faire sonner le téléphone';
   }
 }));

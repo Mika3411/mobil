@@ -91,3 +91,9 @@ test("taille de l'écran et position de la fenêtre du téléphone", () => {
   const args = new Mirror().buildArgs('X', { windowX: 100.4, windowY: 40, windowHeight: 900 });
   assert.deepEqual(args.slice(-6), ['--window-x', '100', '--window-y', '40', '--window-height', '900']);
 });
+
+test('défilement : glissement vers le haut ou le bas', () => {
+  const a = require('../src/adb');
+  assert.deepEqual(a.scrollSwipe({ width: 1080, height: 2340 }, 'down'), [540, 810, 540, 324]);
+  assert.deepEqual(a.scrollSwipe({ width: 2340, height: 1080 }, 'up'), [540, 324, 540, 810]);
+});

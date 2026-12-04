@@ -222,6 +222,23 @@ async function rotate(serial) {
   return next === 1 ? 'paysage' : 'portrait';
 }
 
+/** Coordonnées d'un glissement de doigt pour faire défiler vers le haut ou le bas.
+ *  On reste dans le carré du petit côté pour que ça marche en portrait comme en paysage. */
+function scrollSwipe(size, dir) {
+  const side = size ? Math.min(size.width, size.height) : 1000;
+  const x = Math.round(side / 2);
+  const top = Math.round(side * 0.3), bottom = Math.round(side * 0.75);
+  // « bas » : le doigt monte, le contenu descend vers la suite de la page.
+  return dir === 'down' ? [x, bottom, x, top] : [x, top, x, bottom];
+}
+
+async function scroll(serial, dir) {
+  let size = null;
+  try { size = await screenSize(serial); } catch { /* taille inconnue */ }
+  const [x1, y1, x2, y2] = scrollSwipe(size, dir);
+  await run(['shell', 'input', 'swipe', String(x1), String(y1), String(x2), String(y2), '250'], { serial });
+}
+
 async function key(serial, name) {
   const code = KEYS[name];
   if (!code) throw new Error('Touche inconnue');
@@ -230,7 +247,7 @@ async function key(serial, name) {
 
 module.exports = {
   setAdbPath, getAdbPath, run, listDevices, mdnsServices, qrPairingText, parseMdns, deviceInfo, switchToWifi, connect, pair, disconnect,
-  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate,
+  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, scroll,
   // exportés pour les tests
-  parseDevices, parseWmSize, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
+  parseDevices, parseWmSize, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
 };

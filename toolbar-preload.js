@@ -6,5 +6,6 @@ const serial = arg ? arg.slice('--mobil-serial='.length) : '';
 
 contextBridge.exposeInMainWorld('mobilBar', {
   serial,
+  hint: on => ipcRenderer.send('toolbar:hint', !!on),
   action: name => ipcRenderer.invoke('toolbar:action', serial, name),
 });
