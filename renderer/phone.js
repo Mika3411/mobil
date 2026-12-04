@@ -115,6 +115,7 @@ function showTab(name) {
   if (name === 'notifs') $('#count-notifs').hidden = true;
   if (name === 'files') loadFiles();
   else if (name === 'contacts') loadBook();
+  else if (name === 'apps') loadApps();
   else if (name !== 'home') loadTab(name);
 }
 

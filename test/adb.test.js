@@ -71,3 +71,24 @@ test('parseContacts : regroupé par contact, favoris en premier, numéros sans d
     { id: 7, name: 'Zoé', starred: false, numbers: ['06 11 22 33 44', '01 02 03 04 05'] },
   ]);
 });
+test('parseAppList : libellés avec espaces, apps système et installées, tri', () => {
+  const { parseAppList } = require('../src/mirror');
+  const out = [
+    '[server] INFO: List of apps:',
+    ' * Horloge                        com.sec.android.app.clockpackage',
+    ' - AirDroid Cast                  com.sand.aircast',
+    ' * Appareil photo                 com.sec.android.app.camera',
+    'INFO: rien',
+  ].join('\n');
+  assert.deepEqual(parseAppList(out), [
+    { label: 'AirDroid Cast', pkg: 'com.sand.aircast', system: false },
+    { label: 'Appareil photo', pkg: 'com.sec.android.app.camera', system: true },
+    { label: 'Horloge', pkg: 'com.sec.android.app.clockpackage', system: true },
+  ]);
+});
+
+test('Mirror.buildArgs : une app seule sur un écran virtuel, paquet vérifié', () => {
+  const args = new Mirror().buildArgs('X', { app: 'com.sec.android.app.clockpackage' }, 'Horloge');
+  assert.deepEqual(args.slice(-3), ['--new-display', '--start-app=com.sec.android.app.clockpackage', '--no-vd-destroy-content']);
+  assert.throws(() => new Mirror().buildArgs('X', { app: 'com.x;rm -rf' }, 'T'));
+});

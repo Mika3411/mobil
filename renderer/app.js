@@ -120,7 +120,7 @@ async function renderMain() {
   $('#d-conn').textContent = d.direct ? kindName : (d.wifi ? 'Wi‑Fi' : 'USB');
   // Sans adb (Wi‑Fi direct ou Bluetooth) : ni écran, ni fichiers, ni touches.
   document.querySelectorAll('.adb-only').forEach(e => e.classList.toggle('off', !!d.direct));
-  if (d.direct && typeof activeTab !== 'undefined' && activeTab === 'files') showTab('home');
+  if (d.direct && typeof activeTab !== 'undefined' && (activeTab === 'files' || activeTab === 'apps')) showTab('home');
   $('#direct-note').hidden = !d.direct;
   if (d.direct) {
     $('#d-battery').textContent = '—';
@@ -360,3 +360,76 @@ window.mobilUi.onChange(big => {
   $('#ui-small').setAttribute('aria-pressed', String(!big));
   requestAnimationFrame(() => window.mobilPager.refreshAll());
 });
+
+// ---------- applications : une seule app dans sa fenêtre, sur un écran virtuel ----------
+const RECENT_KEY = 'mobil.recentApps';
+const appsState = { serial: null, list: [], open: new Set() };
+const readRecent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; } };
+function pushRecent(pkg) {
+  const r = [pkg, ...readRecent().filter(p => p !== pkg)].slice(0, 8);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(r)); } catch { /* stockage indisponible */ }
+}
+
+async function loadApps(force = false) {
+  const serial = state.selected;
+  if (!serial) return;
+  const grid = $('#apps-grid');
+  if (force || appsState.serial !== serial || !appsState.list.length) {
+    grid.replaceChildren(el('div', { className: 'empty-state', textContent: 'Lecture des applications du téléphone…' }));
+    const r = await api.appsList(serial, force);
+    if (serial !== state.selected) return;
+    if (!r.ok) { grid.replaceChildren(el('div', { className: 'empty-state', textContent: r.error })); return; }
+    appsState.serial = serial;
+    appsState.list = r.data;
+  }
+  const running = await api.appsRunning(serial);
+  appsState.open = new Set(running.ok ? running.data : []);
+  renderApps();
+}
+
+function renderApps() {
+  const grid = $('#apps-grid');
+  const q = $('#apps-search').value.trim().toLowerCase();
+  const recent = readRecent();
+  const rank = a => (appsState.open.has(a.pkg) ? 0 : recent.includes(a.pkg) ? 1 : 2);
+  const list = appsState.list
+    .filter(a => !q || a.label.toLowerCase().includes(q) || a.pkg.includes(q))
+    .sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? recent.indexOf(a.pkg) - recent.indexOf(b.pkg) : 0) || a.label.localeCompare(b.label, 'fr'));
+  grid.replaceChildren();
+  if (!list.length) grid.append(el('div', { className: 'empty-state', textContent: 'Aucune application trouvée' }));
+  for (const a of list) {
+    const isOpen = appsState.open.has(a.pkg);
+    const open = el('button', { type: 'button', className: 'app-open' },
+      el('span', { className: 'app-ico', textContent: (a.label.match(/[\p{L}\d]/u) || ['?'])[0].toUpperCase() }),
+      el('span', { className: 'app-name', textContent: a.label }),
+      el('span', { className: 'app-state', textContent: isOpen ? '● Ouverte' : recent.includes(a.pkg) ? 'Récente' : '' }));
+    open.setAttribute('aria-label', `${isOpen ? 'Application ouverte' : 'Ouvrir'} ${a.label}`);
+    open.addEventListener('click', async () => {
+      if (appsState.open.has(a.pkg)) { toast(`${a.label} est déjà ouverte dans sa fenêtre`); return; }
+      pushRecent(a.pkg);
+      open.disabled = true;
+      const r = await api.appOpen(state.selected, a.pkg, a.label);
+      open.disabled = false;
+      if (!r.ok) toast(r.error, true);
+      else toast(`${a.label} s'ouvre dans sa fenêtre…`);
+    });
+    const tile = el('div', { className: 'app-tile' + (isOpen ? ' open' : '') }, open);
+    if (isOpen) {
+      const close = el('button', { type: 'button', className: 'app-close', textContent: '✕ Fermer' });
+      close.setAttribute('aria-label', `Fermer ${a.label}`);
+      close.addEventListener('click', () => api.appClose(state.selected, a.pkg));
+      tile.append(close);
+    }
+    grid.append(tile);
+  }
+}
+
+$('#apps-search').addEventListener('input', renderApps);
+$('#apps-refresh').addEventListener('click', () => loadApps(true));
+api.onAppsState(({ serial, app, running, error }) => {
+  if (serial !== state.selected) return;
+  if (running) appsState.open.add(app); else appsState.open.delete(app);
+  if (error) toast(error, true);
+  if (appsState.serial === serial) renderApps();
+});
+window.mobilPager.attach($('#apps-grid'), 'des applications');

@@ -50,7 +50,9 @@
     down.addEventListener('click', () => page(p, 1));
     list.addEventListener('scroll', () => update(p), { passive: true });
     list.addEventListener('wheel', e => { e.preventDefault(); list.scrollBy({ top: e.deltaY }); }, { passive: false });
-    new MutationObserver(() => requestAnimationFrame(() => update(p))).observe(list, { childList: true, subtree: true, characterData: true });
+    // Contenu remplacé : on remesure tout de suite, puis une fois la mise en page terminée.
+    new MutationObserver(() => { requestAnimationFrame(() => update(p)); setTimeout(() => update(p), 200); })
+      .observe(list, { childList: true, subtree: true, characterData: true });
     new ResizeObserver(() => update(p)).observe(list);
     update(p);
     return p;
@@ -59,7 +61,7 @@
   const refreshAll = () => pagers.forEach(update);
   window.addEventListener('resize', refreshAll);
   // Un onglet ou une fenêtre qui s'affiche : les tailles changent sans redimensionnement.
-  new MutationObserver(() => requestAnimationFrame(refreshAll))
+  new MutationObserver(() => { requestAnimationFrame(refreshAll); setTimeout(refreshAll, 200); })
     .observe(document.body, { attributes: true, attributeFilter: ['hidden', 'open'], subtree: true });
 
   window.mobilPager = { attach, refreshAll };

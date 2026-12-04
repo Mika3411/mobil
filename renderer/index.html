@@ -60,6 +60,7 @@
 
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="home">Accueil</button>
+        <button class="tab adb-only" data-tab="apps">Applications</button>
         <button class="tab adb-only" data-tab="files">Fichiers</button>
         <button class="tab" data-tab="messages">Messages <span class="count" id="count-messages" hidden></span></button>
         <button class="tab" data-tab="calls">Appels</button>
@@ -85,6 +86,15 @@
           <button id="btn-wifi" class="big" aria-label="Passer en Wifi">📶 Passer en Wi‑Fi (sans câble)</button>
           <button id="btn-disconnect" class="big" hidden>Déconnecter le Wi‑Fi</button>
         </div>
+      </div>
+
+      <div class="pane" data-pane="apps" hidden>
+        <div class="files-head contacts-head">
+          <input id="apps-search" placeholder="Rechercher une application…" aria-label="Rechercher une application">
+          <button id="apps-refresh" title="Actualiser" aria-label="Actualiser les applications">⟳</button>
+        </div>
+        <p class="muted small apps-note">L'application s'ouvre dans sa propre fenêtre sur le PC, sur un écran à part : le téléphone reste libre pour la personne qui le tient.</p>
+        <div id="apps-grid" class="apps-grid"></div>
       </div>
 
       <div class="pane" data-pane="files" hidden>

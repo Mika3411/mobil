@@ -107,8 +107,8 @@ function createWindow() {
   });
 }
 
-mirror.on('started', e => win && win.webContents.send('mirror:state', { ...e, running: true }));
-mirror.on('stopped', e => win && win.webContents.send('mirror:state', { ...e, running: false }));
+mirror.on('started', e => win && win.webContents.send(e.app ? 'apps:state' : 'mirror:state', { ...e, running: true }));
+mirror.on('stopped', e => win && win.webContents.send(e.app ? 'apps:state' : 'mirror:state', { ...e, running: false }));
 
 // Chaque handler renvoie { ok, data } ou { ok:false, error } pour un affichage simple côté interface.
 function handle(channel, fn) {
@@ -455,7 +455,7 @@ function closeToolbar(serial) {
   if (t && !t.isDestroyed()) t.close();
 }
 
-mirror.on('stopped', e => closeToolbar(e.serial));
+mirror.on('stopped', e => { if (!e.app) closeToolbar(e.serial); });
 
 // La bulle d'aide s'affiche à droite de la barre : on élargit la fenêtre le temps du survol.
 ipcMain.on('toolbar:hint', (e, on) => {
@@ -519,7 +519,23 @@ handle('toolbar:action', async (serial, action) => {
   return adb.key(serial, action);
 });
 handle('mirror:stop', serial => mirror.stop(serial));
-handle('mirror:running', () => mirror.running());
+handle('mirror:running', () => mirror.running().filter(k => !k.includes('#')));
+
+// ---------- applications : une seule app sur un écran virtuel, le téléphone reste libre ----------
+const appsCache = new Map(); // serial -> [{ label, pkg, system }]
+handle('apps:list', async (serial, force) => {
+  if (force || !appsCache.has(serial)) appsCache.set(serial, await mirror.listApps(serial));
+  return appsCache.get(serial);
+});
+handle('apps:open', (serial, pkg, label) => {
+  const known = (appsCache.get(serial) || []).find(a => a.pkg === pkg);
+  if (!known) throw new Error('Application inconnue');
+  const opts = { app: pkg, maxSize: 1600, stayAwake: false };
+  return mirror.start(serial, opts, String(label || known.label).slice(0, 80), `${serial}#${pkg}`);
+});
+handle('apps:close', (serial, pkg) => mirror.stop(`${serial}#${pkg}`));
+handle('apps:running', serial => mirror.running()
+  .filter(k => k.startsWith(`${serial}#`)).map(k => k.slice(serial.length + 1)));
 
 handle('files:send', async (serial, paths) => {
   const results = [];

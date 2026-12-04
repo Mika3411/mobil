@@ -469,3 +469,16 @@ main { overflow: hidden; display: flex; flex-direction: column; padding: 20px 26
 .ce-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
 .ce-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
 .ce-confirm p { grid-column: 1 / -1; margin: 0; font-weight: 600; }
+
+/* ---------- applications ---------- */
+.apps-note { margin: 0 0 12px; flex: none; }
+[data-pane="apps"] .pager { flex: 1 1 auto; min-height: 0; }
+.apps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; align-content: start; }
+.app-tile { display: flex; flex-direction: column; gap: 6px; }
+.app-open { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 72px; width: 100%; }
+.app-ico { width: 44px; height: 44px; flex: none; border-radius: 12px; background: #2b3346; display: grid; place-items: center; font-weight: 700; color: #b9c6e4; }
+.app-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.app-state { flex: none; font-size: 14px; color: var(--muted); }
+.app-tile.open .app-open { border-color: var(--ok); }
+.app-tile.open .app-state { color: var(--ok); }
+.app-close { width: 100%; }
