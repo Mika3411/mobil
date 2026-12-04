@@ -111,7 +111,7 @@ jobs:
       - name: Créer le .dmg
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --mac dmg --${{ matrix.arch }}
+        run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: mobil-mac-${{ matrix.arch }}
