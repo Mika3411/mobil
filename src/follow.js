@@ -33,6 +33,7 @@ public static class MobilWin {
 function script(scrcpyPid, toolbarHwnd, parentPid) {
   return `
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 Add-Type -TypeDefinition @'
 ${CSHARP}
 '@
