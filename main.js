@@ -83,8 +83,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1100,
     height: 720,
-    minWidth: 820,
-    minHeight: 560,
+    minWidth: 980,
+    minHeight: 680,
     title: 'Mobil',
     backgroundColor: '#0f1115',
     autoHideMenuBar: true,
@@ -95,6 +95,8 @@ function createWindow() {
       sandbox: true,
     },
   });
+  // Fenêtre agrandie : les gros boutons tiennent sans aucune barre de défilement.
+  win.maximize();
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   // Les barres de boutons ne doivent pas garder l'app ouverte une fois la fenêtre principale fermée.
   win.on('closed', () => app.quit());
@@ -356,8 +358,9 @@ handle('wifi:discover', async () => (await adb.mdnsServices())
 handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 // ---------- barre de boutons à côté de l'écran du téléphone ----------
-const TOOLBAR_W = 92;
-const TOOLBAR_H_MAX = 12 * 72 + 16; // 12 gros boutons de 64 px
+// Taille de la barre : grands boutons par défaut, la barre envoie la taille choisie dans « Accessibilité ».
+let TOOLBAR_W = 92;
+let TOOLBAR_H_MAX = 12 * 72 + 16; // 12 gros boutons de 64 px
 const toolbarHeight = () => Math.min(TOOLBAR_H_MAX, screen.getPrimaryDisplay().workArea.height - 40);
 const HINT_W = 250; // place prise à droite par la bulle d'aide au survol
 const toolbars = new Map(); // serial -> BrowserWindow
@@ -432,6 +435,19 @@ ipcMain.on('toolbar:hint', (e, on) => {
   const b = t.getBounds();
   const width = on ? TOOLBAR_W + HINT_W : TOOLBAR_W;
   if (b.width !== width) t.setBounds({ x: b.x, y: b.y, width, height: toolbarHeight() });
+});
+
+ipcMain.on('toolbar:size', (e, width, height) => {
+  const t = BrowserWindow.fromWebContents(e.sender);
+  if (!t || t.isDestroyed() || ![...toolbars.values()].includes(t)) return;
+  if (!(width >= 48 && width <= 200 && height >= 200 && height <= 2000)) return;
+  TOOLBAR_W = Math.round(width);
+  TOOLBAR_H_MAX = Math.round(height);
+  for (const b of toolbars.values()) {
+    if (b.isDestroyed()) continue;
+    const r = b.getBounds();
+    b.setBounds({ x: r.x, y: r.y, width: TOOLBAR_W, height: toolbarHeight() });
+  }
 });
 
 handle('mirror:start', async (serial, opts, title) => {

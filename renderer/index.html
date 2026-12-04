@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:">
   <title>Mobil</title>
   <link rel="stylesheet" href="style.css">
+  <script src="ui-size.js"></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -16,16 +17,7 @@
 
     <button id="btn-add" class="primary add-btn" aria-label="Ajouter un téléphone">＋ Ajouter un téléphone</button>
 
-    <div class="dwell-settings">
-      <h3>Clic au survol</h3>
-      <p class="muted small">Garde la souris sur un bouton : il s'active tout seul à la fin du décompte.</p>
-      <label class="check"><input type="checkbox" id="dwell-on" aria-label="Activer le clic au survol"> Activer</label>
-      <div class="row" id="dwell-delay">
-        <button id="dwell-less" aria-label="Survol plus court" title="Plus court">−</button>
-        <span id="dwell-val" class="val" aria-live="polite"></span>
-        <button id="dwell-more" aria-label="Survol plus long" title="Plus long">＋</button>
-      </div>
-    </div>
+    <button id="btn-a11y" class="a11y-btn" aria-label="Accessibilité">♿ Accessibilité</button>
 
     <div id="tools-warning" class="warning small" hidden></div>
   </aside>
@@ -68,6 +60,7 @@
 
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="home">Accueil</button>
+        <button class="tab adb-only" data-tab="files">Fichiers</button>
         <button class="tab" data-tab="messages">Messages <span class="count" id="count-messages" hidden></span></button>
         <button class="tab" data-tab="calls">Appels</button>
         <button class="tab" data-tab="notifs">Notifications <span class="count" id="count-notifs" hidden></span></button>
@@ -83,30 +76,18 @@
       </div>
 
       <div class="pane" data-pane="home">
-      <div class="grid">
         <div class="card mirror-card adb-only">
           <h2>Écran du téléphone</h2>
           <p class="muted small">Affiche l'écran dans une fenêtre et contrôle-le à la souris et au clavier. Copier‑coller et son inclus.</p>
-          <div class="options">
-            <label>Qualité
-              <select id="opt-size">
-                <option value="0">Maximale</option>
-                <option value="1600" selected>Haute (1600 px)</option>
-                <option value="1024">Moyenne (1024 px)</option>
-                <option value="720">Économique (720 px)</option>
-              </select>
-            </label>
-            <label class="check"><input type="checkbox" id="opt-screenoff"> Éteindre l'écran du téléphone</label>
-            <label class="check"><input type="checkbox" id="opt-awake" checked> Garder le téléphone éveillé</label>
-            <label class="check"><input type="checkbox" id="opt-noaudio"> Couper le son</label>
-            <label class="check"><input type="checkbox" id="opt-top"> Toujours au premier plan</label>
-            <label class="check"><input type="checkbox" id="opt-record"> Enregistrer en vidéo</label>
-          </div>
           <button id="btn-mirror" class="primary big">Afficher l'écran</button>
+          <button id="btn-screen-settings" class="big" aria-label="Réglages de l'écran">⚙ Réglages de l'écran</button>
           <button id="btn-wifi" class="big" aria-label="Passer en Wifi">📶 Passer en Wi‑Fi (sans câble)</button>
           <button id="btn-disconnect" class="big" hidden>Déconnecter le Wi‑Fi</button>
         </div>
+      </div>
 
+      <div class="pane" data-pane="files" hidden>
+      <div class="files-grid">
         <div class="card drop adb-only" id="drop">
           <h2>Envoyer des fichiers</h2>
           <p class="muted small">Glisse des fichiers ici : ils arrivent dans le dossier Téléchargements du téléphone. Les fichiers .apk sont installés.</p>
@@ -302,7 +283,68 @@
     </section>
   </dialog>
 
+  <dialog id="screen-dialog" class="add-dialog screen-dialog">
+    <div class="dlg-head">
+      <h2>Réglages de l'écran</h2>
+      <button id="screen-close" class="x" title="Fermer" aria-label="Fermer les réglages">✕</button>
+    </div>
+    <div class="options">
+      <label class="select-row">Qualité
+        <select id="opt-size" aria-label="Qualité de l'image">
+          <option value="0">Maximale</option>
+          <option value="1600" selected>Haute (1600 px)</option>
+          <option value="1024">Moyenne (1024 px)</option>
+          <option value="720">Économique (720 px)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="opt-screenoff"> Éteindre l'écran du téléphone</label>
+      <label class="check"><input type="checkbox" id="opt-awake" checked> Garder le téléphone éveillé</label>
+      <label class="check"><input type="checkbox" id="opt-noaudio"> Couper le son</label>
+      <label class="check"><input type="checkbox" id="opt-top"> Toujours au premier plan</label>
+      <label class="check"><input type="checkbox" id="opt-record"> Enregistrer en vidéo</label>
+    </div>
+    <button id="screen-ok" class="primary big">Terminé</button>
+  </dialog>
+
+  <dialog id="a11y-dialog" class="add-dialog a11y-dialog" aria-label="Accessibilité">
+    <div class="dlg-head">
+      <h2>Accessibilité</h2>
+      <button id="a11y-close" class="x" title="Fermer" aria-label="Fermer l'accessibilité">✕</button>
+    </div>
+    <h3>Taille des boutons</h3>
+    <div class="choice" role="group" aria-label="Taille des boutons">
+      <button id="ui-big" aria-label="Grands boutons">Grands</button>
+      <button id="ui-small" aria-label="Petits boutons">Petits</button>
+    </div>
+    <div class="dwell-settings">
+      <h3>Clic au survol</h3>
+      <p class="muted small">Garde la souris sur un bouton : il s'active tout seul à la fin du décompte.</p>
+      <label class="check"><input type="checkbox" id="dwell-on" aria-label="Activer le clic au survol"> Activer le clic au survol</label>
+      <div class="row" id="dwell-delay">
+        <button id="dwell-less" aria-label="Survol plus court" title="Plus court">−</button>
+        <span id="dwell-val" class="val" aria-live="polite"></span>
+        <button id="dwell-more" aria-label="Survol plus long" title="Plus long">＋</button>
+      </div>
+    </div>
+    <button id="a11y-ok" class="primary big">Terminé</button>
+  </dialog>
+
+  <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo en grand">
+    <div class="viewer-stage">
+      <img id="viewer-img" alt="">
+      <div id="viewer-loading" class="viewer-loading" hidden><span class="spinner"></span> Chargement en grand…</div>
+    </div>
+    <p id="viewer-info" class="viewer-info"></p>
+    <div class="viewer-bar">
+      <button id="viewer-prev" aria-label="Photo précédente">◀ Précédente</button>
+      <button id="viewer-next" aria-label="Photo suivante">Suivante ▶</button>
+      <button id="viewer-copy" aria-label="Copier la photo sur le PC">⬇ Copier sur le PC</button>
+      <button id="viewer-close" class="primary" aria-label="Fermer la photo">✕ Fermer</button>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" hidden></div>
+  <script src="pager.js"></script>
   <script src="dwell.js"></script>
   <script src="app.js"></script>
   <script src="phone.js"></script>

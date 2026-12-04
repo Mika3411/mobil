@@ -42,3 +42,6 @@ document.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', a
     b.dataset.tip = ringing ? 'Arrêter la sonnerie' : 'Faire sonner le téléphone';
   }
 }));
+
+// Taille des boutons (Accessibilité) : la fenêtre de la barre suit la largeur choisie.
+window.mobilUi.onChange(big => window.mobilBar.size(big ? 92 : 64, big ? 12 * 72 + 16 : 12 * 52 + 16));

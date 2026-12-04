@@ -113,7 +113,8 @@ function showTab(name) {
   document.querySelectorAll('.pane').forEach(p => { p.hidden = p.dataset.pane !== name; });
   renderLinkStatus();
   if (name === 'notifs') $('#count-notifs').hidden = true;
-  if (name !== 'home') loadTab(name);
+  if (name === 'files') loadFiles();
+  else if (name !== 'home') loadTab(name);
 }
 
 async function loadTab(name) {
@@ -369,7 +370,7 @@ $('#notifs-clear').addEventListener('click', async () => {
 const PAGE = 60;
 async function loadPhotos(reset) {
   if (!link.connected) return;
-  if (reset) { photoOffset = 0; $('#photos').replaceChildren(); }
+  if (reset) { photoOffset = 0; photoItems = []; $('#photos').replaceChildren(); }
   const serial = link.serial;
   const list = await tryPhone('photos.list', { limit: PAGE, offset: photoOffset });
   if (!list || serial !== link.serial) return;
@@ -379,13 +380,9 @@ async function loadPhotos(reset) {
   const queue = [];
   for (const p of list) {
     const cell = el('div', { className: 'photo', title: `${p.name}\n${new Date(p.date).toLocaleString('fr-FR')}` });
-    pressable(cell, `Photo ${p.name}`, () => {
-      if (isDirect(serial)) {
-        toast('Copier la photo en taille réelle demande le câble ou le débogage sans fil pour l\'instant.', true);
-        return;
-      }
-      call(api.pullFile(serial, p.path), d => `Copiée : ${d}`);
-    });
+    const index = photoItems.length;
+    photoItems.push(p);
+    pressable(cell, `Photo ${p.name}`, () => openViewer(serial, index));
     $('#photos').append(cell);
     queue.push([p, cell]);
   }
@@ -406,6 +403,51 @@ async function loadPhotos(reset) {
   };
   await Promise.all([worker(), worker(), worker()]);
 }
+// ---------- visionneuse : la photo en entier, sur toute la fenêtre ----------
+let photoItems = [];
+const viewer = { serial: null, index: 0, token: 0 };
+
+function openViewer(serial, index) {
+  viewer.serial = serial;
+  const dlg = $('#photo-viewer');
+  if (!dlg.open) dlg.showModal();
+  showViewerPhoto(index);
+}
+
+async function showViewerPhoto(index) {
+  if (index < 0 || index >= photoItems.length) return;
+  viewer.index = index;
+  const token = ++viewer.token;
+  const p = photoItems[index];
+  const img = $('#viewer-img');
+  const small = thumbCache.get(`${viewer.serial}:${p.id}`);
+  img.src = small ? `data:image/jpeg;base64,${small}` : '';
+  img.alt = p.name;
+  $('#viewer-info').textContent = `${p.name} · ${new Date(p.date).toLocaleString('fr-FR')} · ${index + 1} / ${photoItems.length}`;
+  $('#viewer-prev').disabled = index === 0;
+  $('#viewer-next').disabled = index === photoItems.length - 1;
+  $('#viewer-copy').hidden = isDirect(viewer.serial);
+  $('#viewer-loading').hidden = false;
+  // Grande image (l'app compagnon la limite à 1024 px) : la miniature reste affichée en attendant.
+  const r = await api.phone(viewer.serial, 'photos.thumb', { photoId: p.id, size: 1024 });
+  if (token !== viewer.token) return;
+  $('#viewer-loading').hidden = true;
+  if (r.ok && r.data) img.src = `data:image/jpeg;base64,${r.data}`;
+}
+
+$('#viewer-prev').addEventListener('click', () => showViewerPhoto(viewer.index - 1));
+$('#viewer-next').addEventListener('click', () => showViewerPhoto(viewer.index + 1));
+$('#viewer-close').addEventListener('click', () => $('#photo-viewer').close());
+$('#viewer-copy').addEventListener('click', () => {
+  const p = photoItems[viewer.index];
+  if (p) call(api.pullFile(viewer.serial, p.path), d => `Copiée : ${d}`);
+});
+$('#photo-viewer').addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') { e.preventDefault(); showViewerPhoto(viewer.index - 1); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); showViewerPhoto(viewer.index + 1); }
+});
+$('#photo-viewer').addEventListener('close', () => { viewer.token++; $('#viewer-img').src = ''; });
+
 $('#photos-more').addEventListener('click', () => loadPhotos(false));
 $('#photos-refresh').addEventListener('click', () => loadPhotos(true));
 

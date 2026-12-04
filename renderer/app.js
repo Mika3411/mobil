@@ -120,6 +120,7 @@ async function renderMain() {
   $('#d-conn').textContent = d.direct ? kindName : (d.wifi ? 'Wi‑Fi' : 'USB');
   // Sans adb (Wi‑Fi direct ou Bluetooth) : ni écran, ni fichiers, ni touches.
   document.querySelectorAll('.adb-only').forEach(e => e.classList.toggle('off', !!d.direct));
+  if (d.direct && typeof activeTab !== 'undefined' && activeTab === 'files') showTab('home');
   $('#direct-note').hidden = !d.direct;
   if (d.direct) {
     $('#d-battery').textContent = '—';
@@ -323,3 +324,36 @@ function showToolsWarning(msg) {
   $('#dwell-less').addEventListener('click', () => step(-1));
   $('#dwell-more').addEventListener('click', () => step(1));
 }
+
+// ---------- réglages de l'écran (dans une fenêtre, pour garder l'accueil sans défilement) ----------
+const screenDlg = $('#screen-dialog');
+$('#btn-screen-settings').addEventListener('click', () => { if (!screenDlg.open) screenDlg.showModal(); });
+$('#screen-close').addEventListener('click', () => screenDlg.close());
+$('#screen-ok').addEventListener('click', () => screenDlg.close());
+
+// ---------- listes longues : pages ▲ ▼ au lieu des barres de défilement ----------
+[
+  ['#device-list', 'des téléphones'],
+  ['#files', 'des fichiers'],
+  ['#send-log', 'des envois'],
+  ['#threads', 'des conversations'],
+  ['#messages', 'des messages'],
+  ['#call-log', 'du journal d\'appels'],
+  ['#notifs', 'des notifications'],
+  ['#photos', 'des photos'],
+  ['#nearby-list', 'des téléphones trouvés'],
+  ['#wifi-found', 'des téléphones Wi‑Fi'],
+].forEach(([sel, label]) => window.mobilPager.attach($(sel), label));
+
+// ---------- accessibilité : taille des boutons et clic au survol ----------
+const a11yDlg = $('#a11y-dialog');
+$('#btn-a11y').addEventListener('click', () => { if (!a11yDlg.open) a11yDlg.showModal(); });
+$('#a11y-close').addEventListener('click', () => a11yDlg.close());
+$('#a11y-ok').addEventListener('click', () => a11yDlg.close());
+$('#ui-big').addEventListener('click', () => window.mobilUi.setBig(true));
+$('#ui-small').addEventListener('click', () => window.mobilUi.setBig(false));
+window.mobilUi.onChange(big => {
+  $('#ui-big').setAttribute('aria-pressed', String(big));
+  $('#ui-small').setAttribute('aria-pressed', String(!big));
+  requestAnimationFrame(() => window.mobilPager.refreshAll());
+});
