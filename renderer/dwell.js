@@ -2,14 +2,17 @@
 // Le délai (0 = désactivé) est partagé entre la fenêtre principale et la barre de boutons.
 (() => {
   const KEY = 'mobil.dwellMs';
+  const ON_KEY = 'mobil.dwellOn'; // désactivé par défaut
   const DEFAULT = 1500;
   const TARGETS = 'button, [role=button], label.check, input[type=checkbox], input:not([type]), input[type=text], textarea';
 
-  const read = () => {
-    try { const v = localStorage.getItem(KEY); return v === null ? DEFAULT : Math.max(0, Number(v) || 0); }
+  const readMs = () => {
+    try { const v = localStorage.getItem(KEY); return v === null ? DEFAULT : Math.max(500, Number(v) || DEFAULT); }
     catch { return DEFAULT; }
   };
-  let delay = read();
+  const readOn = () => { try { return localStorage.getItem(ON_KEY) === '1'; } catch { return false; } };
+  let ms = readMs(), on = readOn();
+  let delay = on ? ms : 0;
 
   const ring = document.createElement('div');
   ring.className = 'dwell';
@@ -69,17 +72,26 @@
   });
   document.addEventListener('pointerdown', stop, true);
 
-  window.addEventListener('storage', e => { if (e.key === KEY) { delay = read(); stop(); emit(); } });
+  const refresh = () => { delay = on ? ms : 0; stop(); emit(); };
+  window.addEventListener('storage', e => {
+    if (e.key === KEY || e.key === ON_KEY) { ms = readMs(); on = readOn(); refresh(); }
+  });
 
   const listeners = [];
-  function emit() { for (const f of listeners) f(delay); }
+  function emit() { for (const f of listeners) f({ on, ms }); }
   window.mobilDwell = {
-    get delay() { return delay; },
-    set(ms) {
-      delay = Math.max(0, ms);
-      try { localStorage.setItem(KEY, String(delay)); } catch { /* stockage indisponible */ }
-      stop(); emit();
+    get on() { return on; },
+    get ms() { return ms; },
+    setOn(v) {
+      on = !!v;
+      try { localStorage.setItem(ON_KEY, on ? '1' : '0'); } catch { /* stockage indisponible */ }
+      refresh();
     },
-    onChange(f) { listeners.push(f); f(delay); },
+    setMs(v) {
+      ms = Math.max(500, v);
+      try { localStorage.setItem(KEY, String(ms)); } catch { /* stockage indisponible */ }
+      refresh();
+    },
+    onChange(f) { listeners.push(f); f({ on, ms }); },
   };
 })();

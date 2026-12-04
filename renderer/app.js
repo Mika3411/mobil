@@ -312,15 +312,19 @@ function showToolsWarning(msg) {
 
 // ---------- réglage du clic au survol ----------
 {
-  const STEPS = [0, 500, 800, 1000, 1500, 2000, 2500, 3000, 4000];
-  const show = ms => { $('#dwell-val').textContent = ms ? `${(ms / 1000).toLocaleString('fr-FR')} s` : 'Désactivé'; };
-  window.mobilDwell.onChange(show);
+  const STEPS = [500, 800, 1000, 1500, 2000, 2500, 3000, 4000];
+  window.mobilDwell.onChange(({ on, ms }) => {
+    $('#dwell-on').checked = on;
+    $('#dwell-val').textContent = `${(ms / 1000).toLocaleString('fr-FR')} s`;
+    $('#dwell-delay').classList.toggle('off', !on);
+  });
+  $('#dwell-on').addEventListener('change', e => window.mobilDwell.setOn(e.target.checked));
   const step = dir => {
-    const cur = window.mobilDwell.delay;
+    const cur = window.mobilDwell.ms;
     let i = STEPS.findIndex(v => v >= cur);
     if (i < 0) i = STEPS.length - 1;
     if (STEPS[i] !== cur && dir < 0) i++;
-    window.mobilDwell.set(STEPS[Math.min(STEPS.length - 1, Math.max(0, i + dir))]);
+    window.mobilDwell.setMs(STEPS[Math.min(STEPS.length - 1, Math.max(0, i + dir))]);
   };
   $('#dwell-less').addEventListener('click', () => step(-1));
   $('#dwell-more').addEventListener('click', () => step(1));

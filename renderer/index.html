@@ -19,7 +19,8 @@
     <div class="dwell-settings">
       <h3>Clic au survol</h3>
       <p class="muted small">Garde la souris sur un bouton : il s'active tout seul à la fin du décompte.</p>
-      <div class="row">
+      <label class="check"><input type="checkbox" id="dwell-on" aria-label="Activer le clic au survol"> Activer</label>
+      <div class="row" id="dwell-delay">
         <button id="dwell-less" aria-label="Survol plus court" title="Plus court">−</button>
         <span id="dwell-val" class="val" aria-live="polite"></span>
         <button id="dwell-more" aria-label="Survol plus long" title="Plus long">＋</button>
