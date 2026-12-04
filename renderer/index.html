@@ -122,7 +122,10 @@
           <div class="conversation">
             <div class="conv-head" id="conv-head">
               <span id="conv-title" class="muted">Choisis une conversation</span>
-              <input id="conv-to" placeholder="Numéro du destinataire" aria-label="Numéro du destinataire" hidden>
+              <div id="conv-to-row" class="conv-to-row" hidden>
+                <input id="conv-to" placeholder="Numéro du destinataire" aria-label="Numéro du destinataire" inputmode="tel">
+                <button type="button" id="btn-sms-contact" aria-label="Choisir un contact pour le message">📇 Contacts</button>
+              </div>
             </div>
             <div id="messages" class="messages"></div>
             <form id="sms-form" class="composer">
@@ -139,6 +142,7 @@
             <h2>Appeler</h2>
             <form id="dial-form" class="row">
               <input id="dial-number" placeholder="Numéro" aria-label="Numéro à appeler" inputmode="tel" class="dial-input">
+              <button type="button" id="btn-call-contact" aria-label="Choisir un contact à appeler">📇 Contacts</button>
               <button type="submit" class="primary" aria-label="Appeler">📞 Appeler</button>
             </form>
             <p class="muted small">L'appel part du téléphone. Utilise le haut-parleur ou des écouteurs Bluetooth pour parler.</p>
@@ -327,6 +331,15 @@
       </div>
     </div>
     <button id="a11y-ok" class="primary big">Terminé</button>
+  </dialog>
+
+  <dialog id="contacts-dialog" class="add-dialog contacts-dialog" aria-label="Contacts">
+    <div class="dlg-head">
+      <h2 id="contacts-title">Choisir un contact</h2>
+      <button id="contacts-close" class="x" title="Fermer" aria-label="Fermer les contacts">✕</button>
+    </div>
+    <input id="contacts-search" placeholder="Rechercher un nom ou un numéro…" aria-label="Rechercher un contact">
+    <ul id="contacts-list" class="list contacts-list"></ul>
   </dialog>
 
   <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo en grand">

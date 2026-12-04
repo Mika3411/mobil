@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('mobil', {
   companionDisconnect: s => call('companion:disconnect', s),
   companionStatus: s => call('companion:status', s),
   phone: (s, cmd, params) => call('companion:request', s, cmd, params),
+  contacts: s => call('contacts:list', s),
   focusWindow: () => call('window:focus'),
   onCompanionState: cb => ipcRenderer.on('companion:state', (_e, d) => cb(d)),
   onCompanionEvent: cb => ipcRenderer.on('companion:event', (_e, d) => cb(d)),

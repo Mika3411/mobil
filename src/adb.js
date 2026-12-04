@@ -239,6 +239,35 @@ async function scroll(serial, dir) {
   await run(['shell', 'input', 'swipe', String(x1), String(y1), String(x2), String(y2), '250'], { serial });
 }
 
+/**
+ * Sortie de « content query » (contact_id, display_name, data1, starred) -> même forme que la commande
+ * « contacts.list » de l'app compagnon : [{ id, name, starred, numbers: [...] }], favoris d'abord puis par nom.
+ */
+function parseContacts(out) {
+  const byId = new Map();
+  for (const line of String(out).split(/\r?\n/)) {
+    const m = /^Row:\s*\d+\s+contact_id=(\d+), display_name=(.*), data1=(.*), starred=(\d)$/.exec(line.trim());
+    if (!m) continue;
+    const [, id, rawName, rawNumber, starred] = m;
+    const name = rawName.trim();
+    const number = rawNumber.trim();
+    if (!name || name === 'NULL' || !number || number === 'NULL') continue;
+    let c = byId.get(id);
+    if (!c) { c = { id: Number(id), name, starred: starred === '1', numbers: [] }; byId.set(id, c); }
+    if (starred === '1') c.starred = true;
+    const digits = number.replace(/[^\d+]/g, '');
+    if (!c.numbers.some(n => n.replace(/[^\d+]/g, '') === digits)) c.numbers.push(number);
+  }
+  return [...byId.values()].sort((a, b) =>
+    (b.starred - a.starred) || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+}
+
+/** Contacts du téléphone qui ont un numéro (lecture par adb, sans l'app compagnon). */
+async function contacts(serial) {
+  const out = await run(['shell', 'content', 'query', '--uri', 'content://com.android.contacts/data/phones',
+    '--projection', 'contact_id:display_name:data1:starred'], { serial, timeout: 30000 });
+  return parseContacts(out);
+}
 async function key(serial, name) {
   const code = KEYS[name];
   if (!code) throw new Error('Touche inconnue');
@@ -247,7 +276,7 @@ async function key(serial, name) {
 
 module.exports = {
   setAdbPath, getAdbPath, run, listDevices, mdnsServices, qrPairingText, parseMdns, deviceInfo, switchToWifi, connect, pair, disconnect,
-  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, scroll,
+  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, contacts, scroll,
   // exportés pour les tests
-  parseDevices, parseWmSize, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
+  parseDevices, parseWmSize, parseContacts, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
 };

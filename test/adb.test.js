@@ -54,3 +54,20 @@ test('Mirror.buildArgs', () => {
   const args = m.buildArgs('abc', { maxSize: 1600, bitrate: 8, screenOff: true, stayAwake: true }, 'Pixel');
   assert.deepEqual(args, ['-s', 'abc', '--window-title', 'Pixel', '--max-size', '1600', '--video-bit-rate', '8M', '--turn-screen-off', '--stay-awake']);
 });
+
+test('parseContacts : regroupé par contact, favoris en premier, numéros sans doublon', () => {
+  const out = [
+    'Row: 0 contact_id=7, display_name=Zoé, data1=06 11 22 33 44, starred=0',
+    'Row: 1 contact_id=3, display_name=Alain Dupont, Fils, data1=+33 6 55 66 77 88, starred=0',
+    'Row: 2 contact_id=7, display_name=Zoé, data1=0611223344, starred=0',
+    'Row: 3 contact_id=7, display_name=Zoé, data1=01 02 03 04 05, starred=0',
+    'Row: 4 contact_id=9, display_name=Maman, data1=06 00 00 00 01, starred=1',
+    'Row: 5 contact_id=4, display_name=NULL, data1=12, starred=0',
+    'No result found.',
+  ].join('\n');
+  assert.deepEqual(a.parseContacts(out), [
+    { id: 9, name: 'Maman', starred: true, numbers: ['06 00 00 00 01'] },
+    { id: 3, name: 'Alain Dupont, Fils', starred: false, numbers: ['+33 6 55 66 77 88'] },
+    { id: 7, name: 'Zoé', starred: false, numbers: ['06 11 22 33 44', '01 02 03 04 05'] },
+  ]);
+});

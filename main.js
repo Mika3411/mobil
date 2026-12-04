@@ -141,7 +141,16 @@ handle('companion:status', serial => {
 });
 const ALLOWED = new Set(['permissions', 'sms.threads', 'sms.messages', 'sms.send', 'calls.log', 'call.dial',
   'call.answer', 'call.end', 'notif.list', 'notif.dismiss', 'notif.reply', 'notif.action',
-  'photos.list', 'photos.thumb', 'phone.ring', 'phone.stopRing', 'status']);
+  'photos.list', 'photos.thumb', 'phone.ring', 'phone.stopRing', 'status', 'contacts.list']);
+// Contacts du téléphone : par l'app compagnon ; si elle est trop ancienne et que le téléphone est relié par adb, lecture directe.
+handle('contacts:list', async serial => {
+  try {
+    return await getLink(serial).request('contacts.list', {});
+  } catch (err) {
+    if (/^(bt|net):/.test(serial)) throw err;
+    return adb.contacts(serial);
+  }
+});
 handle('companion:request', (serial, cmd, params) => {
   if (!ALLOWED.has(cmd)) throw new Error('Commande non autorisée');
   return getLink(serial).request(cmd, params || {});

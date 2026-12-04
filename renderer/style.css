@@ -442,3 +442,13 @@ main { overflow: hidden; display: flex; flex-direction: column; padding: 20px 26
 
 /* Petits boutons : listes paginées plus discrètes. */
 :where(html:not(.big)) .pager-btn { width: 52px; min-height: 44px; font-size: 20px; }
+
+/* ---------- contacts : nouveau message et appel ---------- */
+.conv-to-row { display: flex; gap: 10px; }
+.conv-to-row input { flex: 1; min-width: 0; }
+.conv-to-row button { flex: none; }
+.contacts-dialog[open] { width: min(720px, 92vw); height: 86vh; display: flex; flex-direction: column; gap: 12px; }
+.contacts-dialog > * { flex: none; }
+.contacts-dialog .pager { flex: 1 1 auto; min-height: 0; max-height: none; }
+.contacts-list li .sub { font-variant-numeric: tabular-nums; }
+#dial-form { flex-wrap: nowrap; }

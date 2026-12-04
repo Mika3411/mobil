@@ -254,7 +254,7 @@ $('#thread-search').addEventListener('input', renderThreads);
 
 async function openThread(t, keepScroll = false) {
   currentThread = t;
-  $('#conv-to').hidden = true;
+  $('#conv-to-row').hidden = true;
   $('#conv-title').hidden = false;
   $('#conv-title').className = '';
   $('#conv-title').textContent = t.name ? `${t.name} · ${t.address}` : t.address;
@@ -298,11 +298,79 @@ $('#btn-new-sms').addEventListener('click', () => {
   renderThreads();
   renderConversation([]);
   $('#conv-title').hidden = true;
-  $('#conv-to').hidden = false;
+  $('#conv-to-row').hidden = false;
   $('#conv-to').value = '';
   $('#conv-to').focus();
   enableComposer(true);
 });
+
+// ---------- contacts : choisir à qui écrire ou qui appeler ----------
+const contactsCache = new Map(); // serial -> [{ name, number }]
+let contactPick = null;
+let contactVerb = 'Contact';
+
+async function openContacts(title, onPick, verb = 'Contact') {
+  contactPick = onPick;
+  contactVerb = verb;
+  $('#contacts-title').textContent = title;
+  $('#contacts-search').value = '';
+  const dlg = $('#contacts-dialog');
+  if (!dlg.open) dlg.showModal();
+  const serial = link.serial;
+  if (!contactsCache.has(serial)) {
+    $('#contacts-list').replaceChildren(el('li', { className: 'empty-state', textContent: 'Chargement des contacts…' }));
+    const r = await api.contacts(serial);
+    if (!r.ok) {
+      $('#contacts-list').replaceChildren(el('li', { className: 'empty-state', textContent: `Contacts indisponibles : ${r.error}` }));
+      return;
+    }
+    // Une ligne par numéro (un contact peut en avoir plusieurs), favoris en premier.
+    const rows = [];
+    for (const c of r.data || []) for (const number of c.numbers || []) rows.push({ name: c.name, number, starred: !!c.starred });
+    contactsCache.set(serial, rows);
+  }
+  renderContacts();
+  $('#contacts-search').focus();
+}
+
+function renderContacts() {
+  const all = contactsCache.get(link.serial) || [];
+  const q = $('#contacts-search').value.trim().toLowerCase();
+  const digits = q.replace(/[^\d]/g, '');
+  const list = all.filter(c => !q || c.name.toLowerCase().includes(q) || (digits && c.number.replace(/[^\d]/g, '').includes(digits)));
+  const ul = $('#contacts-list');
+  ul.replaceChildren();
+  if (!list.length) ul.append(el('li', { className: 'empty-state', textContent: all.length ? 'Aucun contact trouvé' : 'Aucun contact' }));
+  for (const c of list.slice(0, 400)) {
+    const li = el('li', {},
+      el('div', { className: 'avatar', textContent: initials(c.name) }),
+      el('div', { className: 'grow' },
+        el('div', { className: 'title', textContent: (c.starred ? '★ ' : '') + c.name }),
+        el('div', { className: 'sub', textContent: c.number })));
+    pressable(li, `${contactVerb} ${c.name}`, () => {
+      $('#contacts-dialog').close();
+      if (contactPick) contactPick(c);
+    });
+    ul.append(li);
+  }
+}
+$('#contacts-search').addEventListener('input', renderContacts);
+$('#contacts-close').addEventListener('click', () => $('#contacts-dialog').close());
+
+// Nouveau message : la conversation existante s'ouvre si le contact en a déjà une.
+$('#btn-sms-contact').addEventListener('click', () => openContacts('À qui écrire ?', c => {
+  const t = threads.find(x => sameNumber(x.address, c.number));
+  if (t) { openThread(t); return; }
+  $('#conv-to').value = c.number;
+  $('#conv-to').setAttribute('aria-label', `Destinataire ${c.name}`);
+  $('#sms-body').focus();
+}));
+
+// Appeler : toucher un contact l'appelle tout de suite (une seule action, pensé pour la SLA).
+$('#btn-call-contact').addEventListener('click', () => openContacts('Qui appeler ? Touche un contact', c => {
+  $('#dial-number').value = c.number;
+  tryPhone('call.dial', { number: c.number }, `Appel vers ${c.name}…`);
+}, 'Appeler'));
 
 $('#sms-body').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#sms-form').requestSubmit(); }
