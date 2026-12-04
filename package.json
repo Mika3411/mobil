@@ -8,7 +8,7 @@
   "scripts": {
     "setup": "node scripts/setup.js",
     "start": "electron .",
-    "test": "node --test test/",
+    "test": "node --test",
     "dist": "electron-builder --win portable",
     "dist:mac": "electron-builder --mac dmg"
   },
