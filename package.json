@@ -1,15 +1,16 @@
 {
   "name": "mobil",
   "productName": "Mobil",
-  "version": "0.6.4",
-  "description": "Utiliser son smartphone Android depuis son PC Windows",
+  "version": "0.7.0",
+  "description": "Utiliser son smartphone Android depuis son PC Windows ou son Mac",
   "main": "main.js",
   "license": "MIT",
   "scripts": {
     "setup": "node scripts/setup.js",
     "start": "electron .",
     "test": "node --test \"test/**/*.test.js\"",
-    "dist": "electron-builder --win portable"
+    "dist": "electron-builder --win portable",
+    "dist:mac": "electron-builder --mac dmg"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -38,6 +39,13 @@
     ],
     "win": {
       "target": "portable"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "hardenedRuntime": false,
+      "artifactName": "Mobil-${version}-mac-${arch}.${ext}"
     }
   },
   "dependencies": {

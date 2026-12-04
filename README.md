@@ -1,6 +1,6 @@
 # Mobil
 
-Utilise ton smartphone Android depuis ton PC Windows : écran, SMS, appels, notifications, photos et fichiers, en USB ou en Wi‑Fi. Gratuit et open source.
+Utilise ton smartphone Android depuis ton PC Windows ou ton Mac : écran, SMS, appels, notifications, photos et fichiers, en USB ou en Wi‑Fi. Gratuit et open source.
 
 > Version 0.2. Mobil s'appuie sur ADB et [scrcpy](https://github.com/Genymobile/scrcpy), et sur une petite app compagnon (« Mobil Compagnon ») que Mobil installe lui‑même sur le téléphone.
 
@@ -56,6 +56,18 @@ Pour le Bluetooth, Windows doit présenter le téléphone comme un port COM. Si 
    `npm run setup` télécharge scrcpy 5.0.1 (qui contient adb) dans `vendor/`.
 
 Pour créer un `.exe` portable à partager : `npm run dist` (le fichier arrive dans `dist/`).
+
+## Installation (Mac)
+
+Mobil marche aussi sur Mac, avec un téléphone **Android** (pas avec un iPhone : Apple ne le permet pas).
+
+- **Le plus simple** : télécharge le `.dmg` qui correspond à ton Mac (`mac-arm64` pour les Mac Apple Silicon M1, M2, M3…, `mac-x64` pour les Mac Intel), ouvre-le et glisse Mobil dans Applications. L'app n'est pas signée par Apple, il faut donc l'autoriser **la première fois** :
+  - **macOS 14 (Sonoma) et avant** : clic droit sur Mobil › **Ouvrir**, puis « Ouvrir ».
+  - **macOS 15 (Sequoia) et après** : ouvre Mobil une fois (macOS le bloque), puis va dans **Réglages Système › Confidentialité et sécurité**, descends jusqu'au message sur Mobil et clique **« Ouvrir quand même »**.
+  - Mobil n'a normalement pas besoin d'autorisation dans Confidentialité › Accessibilité ; si macOS en demande une, accepte-la pour Mobil.
+- **Depuis le code** : installe Node.js 20+, puis `npm install`, `npm run setup` (télécharge scrcpy pour macOS, vérifie sa somme SHA-256 et retire la quarantaine) et `npm start`. Pour fabriquer le `.dmg` : `npm run dist:mac`.
+
+Sur Mac, les raccourcis d'applications sont des fichiers `.command` posés sur le Bureau ; un double-clic ouvre l'app du téléphone dans Mobil. Le Contrôle vocal de macOS lit les noms des boutons de Mobil.
 
 ### Compiler l'app compagnon
 

@@ -68,11 +68,47 @@ function parseLine(line) {
 }
 
 /** Émet 'rect' à chaque déplacement, redimensionnement, réduction ou changement de premier plan. */
+/**
+ * Même suivi sur macOS, en JavaScript pour l'automatisation (JXA) : CGWindowListCopyWindowInfo donne la
+ * position de la fenêtre de scrcpy en points (comme Electron), sans demander d'autorisation ; une fenêtre
+ * présente mais pas affichée est réduite ; le premier plan vient de NSWorkspace.
+ */
+function macScript(scrcpyPid, parentPid) {
+  return `
+ObjC.import('CoreGraphics'); ObjC.import('AppKit'); ObjC.import('Foundation');
+var target = ${Number(scrcpyPid)}, parent = ${Number(parentPid)}, last = '';
+var out = $.NSFileHandle.fileHandleWithStandardOutput;
+function write(s) { out.writeData($(s + '\\n').dataUsingEncoding($.NSUTF8StringEncoding)); }
+function alive(pid) { return !$.NSRunningApplication.runningApplicationWithProcessIdentifier(pid).isNil(); }
+var n = 0;
+while (true) {
+  n++;
+  if (n % 20 === 0 && (!alive(target) || !alive(parent))) break;
+  var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0, 0))) || [];
+  var w = null;
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i];
+    if (it.kCGWindowOwnerPID === target && it.kCGWindowLayer === 0 && it.kCGWindowBounds && it.kCGWindowBounds.Width > 50) { w = it; break; }
+  }
+  if (w) {
+    var b = w.kCGWindowBounds;
+    var front = $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+    var line = Math.round(b.X) + ' ' + Math.round(b.Y) + ' ' + Math.round(b.Width) + ' ' + Math.round(b.Height) + ' ' +
+      (w.kCGWindowIsOnscreen ? 0 : 1) + ' ' + ((front === target || front === parent) ? 1 : 0);
+    if (line !== last) { write(line); last = line; }
+  }
+  delay(0.15);
+}
+`;
+}
+
 function followWindow(scrcpyPid, toolbarHwnd) {
   const ev = new EventEmitter();
-  if (process.platform !== 'win32' || !scrcpyPid) { ev.stop = () => {}; return ev; }
-  const encoded = Buffer.from(script(scrcpyPid, toolbarHwnd || 0, process.pid), 'utf16le').toString('base64');
-  const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { windowsHide: true });
+  if (!scrcpyPid || (process.platform !== 'win32' && process.platform !== 'darwin')) { ev.stop = () => {}; return ev; }
+  const ps = process.platform === 'darwin'
+    ? spawn('osascript', ['-l', 'JavaScript', '-e', macScript(scrcpyPid, process.pid)])
+    : spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand',
+      Buffer.from(script(scrcpyPid, toolbarHwnd || 0, process.pid), 'utf16le').toString('base64')], { windowsHide: true });
   let buf = '';
   ps.stdout.on('data', d => {
     buf += d.toString();
@@ -85,4 +121,4 @@ function followWindow(scrcpyPid, toolbarHwnd) {
   return ev;
 }
 
-module.exports = { followWindow, parseLine, script };
+module.exports = { followWindow, parseLine, script, macScript };

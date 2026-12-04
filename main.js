@@ -457,6 +457,8 @@ function openToolbar(serial, x, y) {
     },
   });
   t.loadFile(path.join(__dirname, 'renderer', 'toolbar.html'));
+  // macOS : la barre doit rester visible même quand la fenêtre du téléphone passe en plein écran.
+  if (process.platform === 'darwin') t.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   t.once('ready-to-show', () => t.showInactive());
   t.on('closed', () => { if (toolbars.get(serial) === t) toolbars.delete(serial); });
   toolbars.set(serial, t);
@@ -820,10 +822,11 @@ function pngToIco(png) {
 }
 
 handle('apps:shortcut', (serial, pkg, label, iconPng) => {
-  if (process.platform !== 'win32') throw new Error('Raccourcis disponibles sous Windows seulement');
   const known = (appsCache.get(serial) || []).find(a => a.pkg === pkg);
   if (!known || !PKG_RE.test(pkg)) throw new Error('Application inconnue');
-  const name = safeName(`${String(label || known.label).slice(0, 60)} (téléphone)`, 'Application (téléphone)').replace(/\.lnk$/i, '');
+  const name = safeName(`${String(label || known.label).slice(0, 60)} (téléphone)`, 'Application (téléphone)').replace(/\.(lnk|command)$/i, '');
+  if (process.platform === 'darwin') return macShortcut(name, pkg, known.label);
+  if (process.platform !== 'win32') throw new Error('Raccourcis disponibles sous Windows et macOS seulement');
   const lnk = path.join(app.getPath('desktop'), `${name}.lnk`);
   let icon = process.execPath;
   if (typeof iconPng === 'string' && /^[A-Za-z0-9+/=]+$/.test(iconPng) && iconPng.length < 400000) {
@@ -842,8 +845,41 @@ handle('apps:shortcut', (serial, pkg, label, iconPng) => {
 });
 
 /** Raccourcis de Mobil sur le bureau : { paquet: [chemins .lnk] } (seulement ceux qui lancent Mobil). */
+// macOS : un petit fichier « .command » sur le Bureau, qui relance Mobil avec l'app demandée.
+const MAC_MARK = '# mobil-app=';
+function macLaunchLine(pkg) {
+  const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  if (app.isPackaged) {
+    const bundle = path.resolve(process.execPath, '../../..'); // …/Mobil.app/Contents/MacOS/Mobil -> …/Mobil.app
+    return `open -n -a ${q(bundle)} --args --mobil-app=${pkg}`;
+  }
+  return `${q(process.execPath)} ${q(app.getAppPath())} --mobil-app=${pkg} >/dev/null 2>&1 &`;
+}
+function macShortcut(name, pkg, label) {
+  const file = path.join(app.getPath('desktop'), `${name}.command`);
+  const body = `#!/bin/sh\n${MAC_MARK}${pkg}\n# Ouvre ${String(label).replace(/[\r\n]/g, ' ')} du téléphone avec Mobil.\n${macLaunchLine(pkg)}\n` +
+    `osascript -e 'tell application "Terminal" to close (every window whose name contains ".command")' >/dev/null 2>&1 &\n`;
+  fs.writeFileSync(file, body, { mode: 0o755 });
+  return file;
+}
+function macShortcuts() {
+  const out = {};
+  const dir = app.getPath('desktop');
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => /\.command$/i.test(f)); } catch { return out; }
+  for (const f of files) {
+    const p = path.join(dir, f);
+    try {
+      const m = new RegExp(`^${MAC_MARK}([\\w.]+)$`, 'm').exec(fs.readFileSync(p, 'utf8').slice(0, 2000));
+      if (m && PKG_RE.test(m[1])) (out[m[1]] = out[m[1]] || []).push(p);
+    } catch { /* illisible */ }
+  }
+  return out;
+}
+
 function desktopShortcuts() {
   const out = {};
+  if (process.platform === 'darwin') return macShortcuts();
   if (process.platform !== 'win32') return out;
   const dir = app.getPath('desktop');
   let files = [];
