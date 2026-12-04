@@ -309,3 +309,19 @@ function showToolsWarning(msg) {
   setInterval(refreshDevices, 3000);
   setInterval(() => state.selected && loadInfo(state.selected), 30000);
 })();
+
+// ---------- réglage du clic au survol ----------
+{
+  const STEPS = [0, 500, 800, 1000, 1500, 2000, 2500, 3000, 4000];
+  const show = ms => { $('#dwell-val').textContent = ms ? `${(ms / 1000).toLocaleString('fr-FR')} s` : 'Désactivé'; };
+  window.mobilDwell.onChange(show);
+  const step = dir => {
+    const cur = window.mobilDwell.delay;
+    let i = STEPS.findIndex(v => v >= cur);
+    if (i < 0) i = STEPS.length - 1;
+    if (STEPS[i] !== cur && dir < 0) i++;
+    window.mobilDwell.set(STEPS[Math.min(STEPS.length - 1, Math.max(0, i + dir))]);
+  };
+  $('#dwell-less').addEventListener('click', () => step(-1));
+  $('#dwell-more').addEventListener('click', () => step(1));
+}

@@ -16,6 +16,16 @@
 
     <button id="btn-add" class="primary add-btn" aria-label="Ajouter un téléphone">＋ Ajouter un téléphone</button>
 
+    <div class="dwell-settings">
+      <h3>Clic au survol</h3>
+      <p class="muted small">Garde la souris sur un bouton : il s'active tout seul à la fin du décompte.</p>
+      <div class="row">
+        <button id="dwell-less" aria-label="Survol plus court" title="Plus court">−</button>
+        <span id="dwell-val" class="val" aria-live="polite"></span>
+        <button id="dwell-more" aria-label="Survol plus long" title="Plus long">＋</button>
+      </div>
+    </div>
+
     <div id="tools-warning" class="warning small" hidden></div>
   </aside>
 
@@ -97,9 +107,9 @@
         <div class="card">
           <h2>Raccourcis</h2>
           <div class="keys adb-only">
-            <button data-key="back" aria-label="Retour">◁ Retour</button>
-            <button data-key="home" aria-label="Accueil">○ Accueil</button>
-            <button data-key="recents" aria-label="Applis">▢ Applis</button>
+            <button data-key="back" aria-label="Touche Retour">◁ Retour</button>
+            <button data-key="home" aria-label="Touche Accueil">○ Accueil</button>
+            <button data-key="recents" aria-label="Touche Applis">▢ Applis</button>
             <button data-key="voldown" aria-label="Volume moins">🔉 Vol −</button>
             <button data-key="volup" aria-label="Volume plus">🔊 Vol +</button>
             <button data-key="power" aria-label="Veille">⏻ Veille</button>
@@ -310,6 +320,7 @@
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
+  <script src="dwell.js"></script>
   <script src="app.js"></script>
   <script src="phone.js"></script>
   <script src="connect.js"></script>
