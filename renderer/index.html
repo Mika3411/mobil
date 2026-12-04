@@ -187,8 +187,17 @@
 
       <div class="pane" data-pane="photos" hidden>
         <div class="files-head">
-          <p class="muted small">Photos récentes. Touche une photo pour la voir en grand.</p>
-          <button id="photos-refresh" title="Actualiser" aria-label="Actualiser les photos">⟳</button>
+          <p class="muted small" id="photos-hint">Photos récentes. Touche une photo pour la voir en grand, ou glisse-la vers un dossier du PC.</p>
+          <div class="row m0 photos-tools">
+            <button id="photos-select" aria-pressed="false" aria-label="Sélectionner des photos">☑ Sélectionner</button>
+            <button id="photos-refresh" title="Actualiser" aria-label="Actualiser les photos">⟳</button>
+          </div>
+        </div>
+        <div class="photos-bar" id="photos-bar" hidden>
+          <button id="photos-all" aria-label="Tout sélectionner">Tout sélectionner</button>
+          <button id="photos-none" aria-label="Ne sélectionner aucune photo">Aucune</button>
+          <button id="photos-copy" class="primary" aria-label="Copier les photos choisies sur le PC" disabled>📋 Copier (0)</button>
+          <span id="photos-status" class="photos-status" aria-live="polite"></span>
         </div>
         <div id="photos" class="photos"></div>
         <button id="photos-more" hidden>Afficher plus</button>

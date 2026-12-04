@@ -592,7 +592,7 @@ $('#notifs-clear').addEventListener('click', async () => {
 const PAGE = 60;
 async function loadPhotos(reset) {
   if (!link.connected) return;
-  if (reset) { photoOffset = 0; photoItems = []; $('#photos').replaceChildren(); }
+  if (reset) { photoOffset = 0; photoItems = []; photoSel.ids.clear(); photoSel.ready.clear(); updatePhotoBar(); $('#photos').replaceChildren(); }
   const serial = link.serial;
   const list = await tryPhone('photos.list', { limit: PAGE, offset: photoOffset });
   if (!list || serial !== link.serial) return;
@@ -604,7 +604,13 @@ async function loadPhotos(reset) {
     const cell = el('div', { className: 'photo', title: `${p.name}\n${new Date(p.date).toLocaleString('fr-FR')}` });
     const index = photoItems.length;
     photoItems.push(p);
-    pressable(cell, `Photo ${p.name}`, () => openViewer(serial, index));
+    cell.dataset.id = String(p.id);
+    pressable(cell, `Photo ${p.name}`, () => {
+      if (photoSel.on) togglePhoto(p, cell);
+      else openViewer(serial, index);
+    });
+    cell.draggable = true;
+    cell.addEventListener('dragstart', e => photoDragStart(e, p, cell));
     $('#photos').append(cell);
     queue.push([p, cell]);
   }
@@ -625,6 +631,86 @@ async function loadPhotos(reset) {
   };
   await Promise.all([worker(), worker(), worker()]);
 }
+// ---------- sélection de plusieurs photos : copier sur le PC ou glisser vers un dossier ----------
+const photoSel = { on: false, ids: new Set(), ready: new Set() };
+
+function updatePhotoBar() {
+  const n = photoSel.ids.size;
+  $('#photos-bar').hidden = !photoSel.on;
+  $('#photos-select').setAttribute('aria-pressed', String(photoSel.on));
+  $('#photos-select').textContent = photoSel.on ? '✓ Terminer la sélection' : '☑ Sélectionner';
+  $('#photos-copy').textContent = `📋 Copier (${n})`;
+  $('#photos-copy').disabled = !n;
+  $('#photos-hint').textContent = photoSel.on
+    ? 'Touche les photos à choisir, puis « Copier », ou glisse-les vers un dossier du PC.'
+    : 'Photos récentes. Touche une photo pour la voir en grand, ou glisse-la vers un dossier du PC.';
+}
+
+// Chaque photo choisie est copiée tout de suite dans un dossier temporaire du PC : elle peut alors être glissée.
+async function prefetchPhoto(p, cell) {
+  const serial = link.serial;
+  if (photoSel.ready.has(p.id)) return true;
+  cell.classList.add('fetching');
+  const r = await api.photoFetch(serial, { id: p.id, path: p.path, name: p.name });
+  cell.classList.remove('fetching');
+  if (r.ok) { photoSel.ready.add(p.id); cell.classList.add('ready'); }
+  return r.ok;
+}
+
+function setPhotoSelected(p, cell, on) {
+  if (on) photoSel.ids.add(p.id); else photoSel.ids.delete(p.id);
+  cell.classList.toggle('selected', on);
+  cell.setAttribute('aria-pressed', String(on));
+  cell.setAttribute('aria-label', `${on ? 'Photo choisie' : 'Photo'} ${p.name}`);
+  if (on) prefetchPhoto(p, cell);
+}
+
+function togglePhoto(p, cell) {
+  setPhotoSelected(p, cell, !photoSel.ids.has(p.id));
+  updatePhotoBar();
+}
+
+function photoCells() {
+  return [...$('#photos').querySelectorAll('.photo')].map(cell => [photoItems.find(x => String(x.id) === cell.dataset.id), cell]).filter(([p]) => p);
+}
+
+$('#photos-select').addEventListener('click', () => {
+  photoSel.on = !photoSel.on;
+  if (!photoSel.on) for (const [p, cell] of photoCells()) setPhotoSelected(p, cell, false);
+  updatePhotoBar();
+});
+$('#photos-all').addEventListener('click', () => { for (const [p, cell] of photoCells()) setPhotoSelected(p, cell, true); updatePhotoBar(); });
+$('#photos-none').addEventListener('click', () => { for (const [p, cell] of photoCells()) setPhotoSelected(p, cell, false); updatePhotoBar(); });
+
+$('#photos-copy').addEventListener('click', async () => {
+  const chosen = photoItems.filter(p => photoSel.ids.has(p.id)).map(p => ({ id: p.id, path: p.path, name: p.name }));
+  if (!chosen.length) return;
+  $('#photos-copy').disabled = true;
+  $('#photos-status').textContent = 'Choisis le dossier du PC…';
+  const r = await api.photosCopy(link.serial, chosen);
+  $('#photos-copy').disabled = !photoSel.ids.size;
+  if (!r.ok) { $('#photos-status').textContent = ''; toast(r.error, true); return; }
+  if (!r.data) { $('#photos-status').textContent = ''; return; } // annulé
+  $('#photos-status').textContent = `${r.data.done} photo${r.data.done > 1 ? 's' : ''} copiée${r.data.done > 1 ? 's' : ''}` +
+    (r.data.failed ? `, ${r.data.failed} en échec` : '');
+});
+api.onPhotosProgress(({ done, total }) => { $('#photos-status').textContent = `Copie : ${done} / ${total}…`; });
+
+// Glisser : la sélection si la photo en fait partie, sinon la photo seule.
+function photoDragStart(e, p, cell) {
+  e.preventDefault();
+  const ids = photoSel.ids.has(p.id) ? [...photoSel.ids] : [p.id];
+  const ready = ids.filter(id => photoSel.ready.has(id));
+  if (ready.length) {
+    api.photosStartDrag(link.serial, ready);
+    if (ready.length < ids.length) toast(`${ready.length} photo(s) prêtes sur ${ids.length} : les autres se préparent`);
+    return;
+  }
+  // Pas encore sur le PC : on la prépare, il suffira de la glisser à nouveau.
+  toast('Préparation de la photo… glisse-la de nouveau dans un instant');
+  prefetchPhoto(p, cell);
+}
+
 // ---------- visionneuse : la photo en entier, sur toute la fenêtre ----------
 let photoItems = [];
 const viewer = { serial: null, index: 0, token: 0 };

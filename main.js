@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -550,6 +550,87 @@ handle('files:pick', async () => {
   return r.canceled ? [] : r.filePaths;
 });
 handle('files:list', (serial, dir) => adb.listFiles(serial, dir));
+// ---------- photos : copie de plusieurs photos et glisser-déposer vers l'Explorateur ----------
+const { safeName, uniqueName } = require('./src/photos');
+const photoCacheRoot = path.join(app.getPath('temp'), 'mobil-photos');
+const photoCache = new Map(); // `${serial}:${id}` -> chemin local (fichier prêt)
+const photoFetching = new Map(); // même clé -> promesse en cours
+
+function cleanPhoto(p) {
+  const id = Number(p && p.id);
+  if (!Number.isSafeInteger(id) || id < 0) throw new Error('Photo inconnue');
+  const remote = String((p && p.path) || '');
+  return { id, path: /^\/(storage|sdcard)\//.test(remote) && !remote.includes('..') ? remote : '', name: safeName(p && p.name, `photo-${id}.jpg`) };
+}
+
+/** Met la photo dans le cache local (original par adb, sinon grande image de l'app compagnon). */
+async function fetchPhoto(serial, photo) {
+  const p = cleanPhoto(photo);
+  const key = `${serial}:${p.id}`;
+  const ready = photoCache.get(key);
+  if (ready && fs.existsSync(ready)) return ready;
+  if (photoFetching.has(key)) return photoFetching.get(key);
+  const job = (async () => {
+    const dir = path.join(photoCacheRoot, String(p.id));
+    fs.mkdirSync(dir, { recursive: true });
+    let out;
+    if (!/^(bt|net):/.test(serial) && p.path) {
+      out = await adb.pullFile(serial, p.path, dir);
+    } else {
+      const b64 = await getLink(serial).request('photos.thumb', { photoId: p.id, size: 1024 });
+      out = path.join(dir, p.name.replace(/\.[^.]*$/, '') + '.jpg');
+      fs.writeFileSync(out, Buffer.from(String(b64), 'base64'));
+    }
+    photoCache.set(key, out);
+    return out;
+  })();
+  photoFetching.set(key, job);
+  try { return await job; } finally { photoFetching.delete(key); }
+}
+
+handle('photos:fetch', (serial, photo) => fetchPhoto(serial, photo).then(() => true));
+
+handle('photos:copy', async (serial, photos) => {
+  const list = (Array.isArray(photos) ? photos : []).slice(0, 500);
+  if (!list.length) throw new Error('Aucune photo choisie');
+  const def = path.join(app.getPath('pictures'), 'Mobil');
+  fs.mkdirSync(def, { recursive: true });
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Où copier les photos ?', defaultPath: def, buttonLabel: 'Copier ici',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const folder = r.filePaths[0];
+  let done = 0;
+  const failed = [];
+  for (const photo of list) {
+    try {
+      const src = await fetchPhoto(serial, photo);
+      const name = uniqueName(path.basename(src), n => fs.existsSync(path.join(folder, n)));
+      fs.copyFileSync(src, path.join(folder, name), fs.constants.COPYFILE_EXCL);
+      done++;
+    } catch (err) { failed.push(err.message); }
+    send('photos:progress', { done, total: list.length });
+  }
+  shell.openPath(folder);
+  return { folder, done, failed: failed.length };
+});
+
+// Glisser vers l'Explorateur : seules les photos déjà copiées dans le cache peuvent partir.
+ipcMain.on('photos:startDrag', (e, serial, ids) => {
+  const files = (Array.isArray(ids) ? ids : []).slice(0, 500)
+    .map(id => photoCache.get(`${serial}:${Number(id)}`)).filter(f => f && fs.existsSync(f));
+  if (!files.length) return;
+  let icon = nativeImage.createFromPath(files[0]);
+  icon = icon.isEmpty() ? nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
+    : icon.resize({ width: 72 });
+  e.sender.startDrag({ files, file: files[0], icon });
+});
+
+app.on('will-quit', () => {
+  try { fs.rmSync(photoCacheRoot, { recursive: true, force: true }); } catch { /* fichier encore ouvert */ }
+});
+
 handle('files:pull', async (serial, remote) => {
   const dest = await adb.pullFile(serial, remote, app.getPath('downloads'));
   shell.showItemInFolder(dest);

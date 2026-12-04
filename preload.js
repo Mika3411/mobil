@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('mobil', {
   listFiles: (s, dir) => call('files:list', s, dir),
   pullFile: (s, remote) => call('files:pull', s, remote),
   screenshot: s => call('screenshot', s),
+  photoFetch: (s, photo) => call('photos:fetch', s, photo),
+  photosCopy: (s, photos) => call('photos:copy', s, photos),
+  photosStartDrag: (s, ids) => ipcRenderer.send('photos:startDrag', s, ids),
+  onPhotosProgress: cb => ipcRenderer.on('photos:progress', (_e, d) => cb(d)),
   // Chemin réel d'un fichier glissé-déposé (API Electron 32+).
   pathForFile: f => webUtils.getPathForFile(f),
   onMirrorState: cb => ipcRenderer.on('mirror:state', (_e, d) => cb(d)),

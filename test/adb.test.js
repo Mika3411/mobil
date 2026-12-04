@@ -92,3 +92,13 @@ test('Mirror.buildArgs : une app seule sur un écran virtuel, paquet vérifié',
   assert.deepEqual(args.slice(-3), ['--new-display', '--start-app=com.sec.android.app.clockpackage', '--no-vd-destroy-content']);
   assert.throws(() => new Mirror().buildArgs('X', { app: 'com.x;rm -rf' }, 'T'));
 });
+
+test('photos : noms sûrs et sans écrasement', () => {
+  const { safeName, uniqueName } = require('../src/photos');
+  assert.equal(safeName('/sdcard/DCIM/a:b?.jpg'), 'a_b_.jpg');
+  assert.equal(safeName('CON.jpg'), 'photo.jpg');
+  assert.equal(safeName(''), 'photo.jpg');
+  const taken = new Set(['IMG.jpg', 'IMG (2).jpg']);
+  assert.equal(uniqueName('IMG.jpg', n => taken.has(n)), 'IMG (3).jpg');
+  assert.equal(uniqueName('new.jpg', n => taken.has(n)), 'new.jpg');
+});
