@@ -452,3 +452,20 @@ main { overflow: hidden; display: flex; flex-direction: column; padding: 20px 26
 .contacts-dialog .pager { flex: 1 1 auto; min-height: 0; max-height: none; }
 .contacts-list li .sub { font-variant-numeric: tabular-nums; }
 #dial-form { flex-wrap: nowrap; }
+
+/* ---------- onglet Contacts et fiche d'un contact ---------- */
+.contacts-head { gap: 12px; margin-bottom: 12px; }
+.contacts-head input { flex: 1; min-width: 0; width: auto; }
+.contacts-head button { flex: none; }
+[data-pane="contacts"] .pager { flex: 1 1 auto; min-height: 0; }
+.contact-edit[open] { width: min(680px, 92vw); max-height: 94vh; display: flex; flex-direction: column; gap: 10px; }
+.contact-edit > * { flex: none; }
+.contact-edit .pager { flex: 0 1 auto; min-height: 0; max-height: none; }
+.contact-edit .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.ce-numbers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ce-numbers li { display: flex; gap: 8px; }
+.ce-numbers input { flex: 1; min-width: 0; }
+.ce-numbers button { flex: none; }
+.ce-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.ce-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.ce-confirm p { grid-column: 1 / -1; margin: 0; font-weight: 600; }

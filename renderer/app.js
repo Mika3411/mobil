@@ -344,6 +344,8 @@ $('#screen-ok').addEventListener('click', () => screenDlg.close());
   ['#nearby-list', 'des téléphones trouvés'],
   ['#wifi-found', 'des téléphones Wi‑Fi'],
   ['#contacts-list', 'des contacts'],
+  ['#book-list', 'du carnet de contacts'],
+  ['#ce-numbers', 'des numéros'],
 ].forEach(([sel, label]) => window.mobilPager.attach($(sel), label));
 
 // ---------- accessibilité : taille des boutons et clic au survol ----------

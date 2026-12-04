@@ -151,6 +151,26 @@ handle('contacts:list', async serial => {
     return adb.contacts(serial);
   }
 });
+// Modifier les contacts : seulement par l'app compagnon (version 5 ou plus).
+const cleanNumbers = numbers => (Array.isArray(numbers) ? numbers : [])
+  .map(n => String(n).trim().slice(0, 40)).filter(Boolean).slice(0, 20);
+const cleanName = name => String(name || '').trim().slice(0, 120);
+handle('contacts:add', (serial, name, numbers) => {
+  const c = { name: cleanName(name), numbers: cleanNumbers(numbers) };
+  if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
+  return getLink(serial).request('contacts.add', c);
+});
+handle('contacts:update', (serial, id, name, numbers) => {
+  if (!Number.isInteger(id) || id < 0) throw new Error('Contact inconnu');
+  const c = { id, name: cleanName(name), numbers: cleanNumbers(numbers) };
+  if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
+  return getLink(serial).request('contacts.update', c);
+});
+handle('contacts:delete', (serial, id) => {
+  if (!Number.isInteger(id) || id < 0) throw new Error('Contact inconnu');
+  return getLink(serial).request('contacts.delete', { id });
+});
+
 handle('companion:request', (serial, cmd, params) => {
   if (!ALLOWED.has(cmd)) throw new Error('Commande non autorisée');
   return getLink(serial).request(cmd, params || {});

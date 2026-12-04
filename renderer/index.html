@@ -63,6 +63,7 @@
         <button class="tab adb-only" data-tab="files">Fichiers</button>
         <button class="tab" data-tab="messages">Messages <span class="count" id="count-messages" hidden></span></button>
         <button class="tab" data-tab="calls">Appels</button>
+        <button class="tab" data-tab="contacts">Contacts</button>
         <button class="tab" data-tab="notifs">Notifications <span class="count" id="count-notifs" hidden></span></button>
         <button class="tab" data-tab="photos">Photos</button>
         <span class="link-status" id="link-status" title="App compagnon">○ Compagnon</span>
@@ -152,6 +153,15 @@
           <div class="files-head"><h2>Journal d'appels</h2><button id="calls-refresh" title="Actualiser" aria-label="Actualiser les appels">⟳</button></div>
           <ul id="call-log" class="list"></ul>
         </div>
+      </div>
+
+      <div class="pane" data-pane="contacts" hidden>
+        <div class="files-head contacts-head">
+          <input id="book-search" placeholder="Rechercher un nom ou un numéro…" aria-label="Rechercher dans les contacts">
+          <button id="book-new" class="primary" aria-label="Nouveau contact">＋ Nouveau contact</button>
+          <button id="book-refresh" title="Actualiser" aria-label="Actualiser les contacts">⟳</button>
+        </div>
+        <ul id="book-list" class="list book-list"></ul>
       </div>
 
       <div class="pane" data-pane="notifs" hidden>
@@ -340,6 +350,30 @@
     </div>
     <input id="contacts-search" placeholder="Rechercher un nom ou un numéro…" aria-label="Rechercher un contact">
     <ul id="contacts-list" class="list contacts-list"></ul>
+  </dialog>
+
+  <dialog id="contact-edit" class="add-dialog contact-edit" aria-label="Contact">
+    <div class="dlg-head">
+      <h2 id="ce-title">Contact</h2>
+      <button id="ce-close" class="x" title="Fermer" aria-label="Fermer la fiche du contact">✕</button>
+    </div>
+    <label class="field">Nom
+      <input id="ce-name" aria-label="Nom du contact" autocomplete="off">
+    </label>
+    <div class="field">Numéros</div>
+    <ul id="ce-numbers" class="ce-numbers"></ul>
+    <button id="ce-add-number" aria-label="Ajouter un numéro">＋ Ajouter un numéro</button>
+    <div class="ce-actions" id="ce-actions">
+      <button id="ce-save" class="primary" aria-label="Enregistrer le contact">Enregistrer</button>
+      <button id="ce-call" aria-label="Appeler ce contact">📞 Appeler</button>
+      <button id="ce-sms" aria-label="Écrire un SMS à ce contact">✉ Écrire un SMS</button>
+      <button id="ce-delete" class="danger" aria-label="Supprimer le contact">Supprimer le contact</button>
+    </div>
+    <div class="ce-confirm" id="ce-confirm" hidden>
+      <p id="ce-confirm-text">Supprimer ce contact du téléphone ?</p>
+      <button id="ce-confirm-yes" class="danger" aria-label="Oui, supprimer le contact">Oui, supprimer</button>
+      <button id="ce-confirm-no" aria-label="Annuler la suppression">Annuler</button>
+    </div>
   </dialog>
 
   <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo en grand">

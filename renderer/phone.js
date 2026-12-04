@@ -114,6 +114,7 @@ function showTab(name) {
   renderLinkStatus();
   if (name === 'notifs') $('#count-notifs').hidden = true;
   if (name === 'files') loadFiles();
+  else if (name === 'contacts') loadBook();
   else if (name !== 'home') loadTab(name);
 }
 
@@ -305,9 +306,26 @@ $('#btn-new-sms').addEventListener('click', () => {
 });
 
 // ---------- contacts : choisir à qui écrire ou qui appeler ----------
-const contactsCache = new Map(); // serial -> [{ name, number }]
+const contactsCache = new Map(); // serial -> [{ id, name, starred, numbers: [...] }]
 let contactPick = null;
 let contactVerb = 'Contact';
+
+/** Contacts du téléphone (gardés en mémoire) ; `force` pour relire après une modification. */
+async function loadContacts(force = false) {
+  const serial = link.serial;
+  if (!force && contactsCache.has(serial)) return contactsCache.get(serial);
+  const r = await api.contacts(serial);
+  if (!r.ok) throw new Error(r.error);
+  contactsCache.set(serial, r.data || []);
+  return contactsCache.get(serial);
+}
+
+// Une ligne par numéro (un contact peut en avoir plusieurs), favoris en premier.
+const contactRows = list => list.flatMap(c => (c.numbers || []).map(number => ({ name: c.name, number, starred: !!c.starred })));
+const matches = (q, name, numbers) => {
+  const digits = q.replace(/[^\d]/g, '');
+  return !q || name.toLowerCase().includes(q) || (!!digits && numbers.some(n => n.replace(/[^\d]/g, '').includes(digits)));
+};
 
 async function openContacts(title, onPick, verb = 'Contact') {
   contactPick = onPick;
@@ -316,28 +334,21 @@ async function openContacts(title, onPick, verb = 'Contact') {
   $('#contacts-search').value = '';
   const dlg = $('#contacts-dialog');
   if (!dlg.open) dlg.showModal();
-  const serial = link.serial;
-  if (!contactsCache.has(serial)) {
+  if (!contactsCache.has(link.serial)) {
     $('#contacts-list').replaceChildren(el('li', { className: 'empty-state', textContent: 'Chargement des contacts…' }));
-    const r = await api.contacts(serial);
-    if (!r.ok) {
-      $('#contacts-list').replaceChildren(el('li', { className: 'empty-state', textContent: `Contacts indisponibles : ${r.error}` }));
+    try { await loadContacts(); } catch (err) {
+      $('#contacts-list').replaceChildren(el('li', { className: 'empty-state', textContent: `Contacts indisponibles : ${err.message}` }));
       return;
     }
-    // Une ligne par numéro (un contact peut en avoir plusieurs), favoris en premier.
-    const rows = [];
-    for (const c of r.data || []) for (const number of c.numbers || []) rows.push({ name: c.name, number, starred: !!c.starred });
-    contactsCache.set(serial, rows);
   }
   renderContacts();
   $('#contacts-search').focus();
 }
 
 function renderContacts() {
-  const all = contactsCache.get(link.serial) || [];
+  const all = contactRows(contactsCache.get(link.serial) || []);
   const q = $('#contacts-search').value.trim().toLowerCase();
-  const digits = q.replace(/[^\d]/g, '');
-  const list = all.filter(c => !q || c.name.toLowerCase().includes(q) || (digits && c.number.replace(/[^\d]/g, '').includes(digits)));
+  const list = all.filter(c => matches(q, c.name, [c.number]));
   const ul = $('#contacts-list');
   ul.replaceChildren();
   if (!list.length) ul.append(el('li', { className: 'empty-state', textContent: all.length ? 'Aucun contact trouvé' : 'Aucun contact' }));
@@ -365,6 +376,127 @@ $('#btn-sms-contact').addEventListener('click', () => openContacts('À qui écri
   $('#conv-to').setAttribute('aria-label', `Destinataire ${c.name}`);
   $('#sms-body').focus();
 }));
+
+// ---------- onglet Contacts : ajouter, modifier, supprimer ----------
+let editing = null; // contact en cours de modification (null = nouveau)
+
+async function loadBook(force = false) {
+  const ul = $('#book-list');
+  if (force || !contactsCache.has(link.serial)) {
+    ul.replaceChildren(el('li', { className: 'empty-state', textContent: 'Chargement des contacts…' }));
+    try { await loadContacts(force); } catch (err) {
+      ul.replaceChildren(el('li', { className: 'empty-state', textContent: `Contacts indisponibles : ${err.message}` }));
+      return;
+    }
+  }
+  renderBook();
+}
+
+function renderBook() {
+  const all = contactsCache.get(link.serial) || [];
+  const q = $('#book-search').value.trim().toLowerCase();
+  const list = all.filter(c => matches(q, c.name, c.numbers || []));
+  const ul = $('#book-list');
+  ul.replaceChildren();
+  if (!list.length) ul.append(el('li', { className: 'empty-state', textContent: all.length ? 'Aucun contact trouvé' : 'Aucun contact' }));
+  for (const c of list.slice(0, 500)) {
+    const li = el('li', {},
+      el('div', { className: 'avatar', textContent: initials(c.name) }),
+      el('div', { className: 'grow' },
+        el('div', { className: 'title', textContent: (c.starred ? '★ ' : '') + c.name }),
+        el('div', { className: 'sub', textContent: (c.numbers || []).join(' · ') })));
+    pressable(li, `Modifier ${c.name}`, () => openContactEdit(c));
+    ul.append(li);
+  }
+}
+$('#book-search').addEventListener('input', renderBook);
+$('#book-refresh').addEventListener('click', () => loadBook(true));
+$('#book-new').addEventListener('click', () => openContactEdit(null));
+
+function numberRow(value = '') {
+  const input = el('input', { value, inputMode: 'tel', placeholder: 'Numéro', autocomplete: 'off' });
+  input.setAttribute('aria-label', 'Numéro de téléphone');
+  const del = el('button', { type: 'button', textContent: '✕', title: 'Retirer ce numéro' });
+  del.setAttribute('aria-label', `Retirer le numéro ${value}`.trim());
+  const li = el('li', {}, input, del);
+  del.addEventListener('click', () => { li.remove(); if (!$('#ce-numbers').children.length) $('#ce-numbers').append(numberRow()); });
+  return li;
+}
+
+function openContactEdit(c) {
+  editing = c;
+  $('#ce-title').textContent = c ? 'Modifier le contact' : 'Nouveau contact';
+  $('#ce-name').value = c ? c.name : '';
+  $('#ce-numbers').replaceChildren(...((c && c.numbers.length ? c.numbers : ['']).map(numberRow)));
+  for (const id of ['#ce-call', '#ce-sms', '#ce-delete']) $(id).hidden = !c || (id !== '#ce-delete' && !c.numbers.length);
+  $('#ce-actions').hidden = false;
+  $('#ce-confirm').hidden = true;
+  const dlg = $('#contact-edit');
+  if (!dlg.open) dlg.showModal();
+  $('#ce-name').focus();
+}
+
+const editNumbers = () => [...$('#ce-numbers').querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+
+$('#ce-add-number').addEventListener('click', () => {
+  if ($('#ce-numbers').children.length >= 6) { toast('6 numéros au maximum', true); return; }
+  const row = numberRow();
+  $('#ce-numbers').append(row);
+  row.querySelector('input').focus();
+});
+$('#ce-close').addEventListener('click', () => $('#contact-edit').close());
+
+$('#ce-save').addEventListener('click', async () => {
+  const name = $('#ce-name').value.trim();
+  const numbers = editNumbers();
+  if (!name && !numbers.length) { toast('Indique un nom ou un numéro', true); return; }
+  $('#ce-save').disabled = true;
+  const r = editing
+    ? await api.contactUpdate(link.serial, editing.id, name, numbers)
+    : await api.contactAdd(link.serial, name, numbers);
+  $('#ce-save').disabled = false;
+  if (!r.ok) { toast(r.error, true); return; }
+  $('#contact-edit').close();
+  toast(editing ? 'Contact enregistré' : 'Contact ajouté');
+  loadBook(true);
+});
+
+$('#ce-delete').addEventListener('click', () => {
+  $('#ce-confirm-text').textContent = `Supprimer « ${editing ? editing.name : ''} » du téléphone ?`;
+  $('#ce-actions').hidden = true;
+  $('#ce-confirm').hidden = false;
+  $('#ce-confirm-no').focus();
+});
+$('#ce-confirm-no').addEventListener('click', () => { $('#ce-confirm').hidden = true; $('#ce-actions').hidden = false; });
+$('#ce-confirm-yes').addEventListener('click', async () => {
+  if (!editing) return;
+  $('#ce-confirm-yes').disabled = true;
+  const r = await api.contactDelete(link.serial, editing.id);
+  $('#ce-confirm-yes').disabled = false;
+  if (!r.ok) { toast(r.error, true); return; }
+  $('#contact-edit').close();
+  toast('Contact supprimé');
+  loadBook(true);
+});
+
+$('#ce-call').addEventListener('click', () => {
+  const n = editing && editing.numbers[0];
+  if (!n) return;
+  $('#contact-edit').close();
+  tryPhone('call.dial', { number: n }, `Appel vers ${editing.name}…`);
+});
+$('#ce-sms').addEventListener('click', () => {
+  const c = editing;
+  const n = c && c.numbers[0];
+  if (!n) return;
+  $('#contact-edit').close();
+  showTab('messages');
+  const t = threads.find(x => sameNumber(x.address, n));
+  if (t) { openThread(t); return; }
+  $('#btn-new-sms').click();
+  $('#conv-to').value = n;
+  $('#sms-body').focus();
+});
 
 // Appeler : toucher un contact l'appelle tout de suite (une seule action, pensé pour la SLA).
 $('#btn-call-contact').addEventListener('click', () => openContacts('Qui appeler ? Touche un contact', c => {
