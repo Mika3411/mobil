@@ -10,6 +10,7 @@ const bluetooth = require('./src/bluetooth');
 const { QrPairing } = require('./src/qrpair');
 const { LanLink, discover } = require('./src/lan');
 const { Store } = require('./src/store');
+const { startBridge } = require('./src/pont');
 const QRCode = require('qrcode');
 
 const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
@@ -1063,12 +1064,48 @@ app.whenReady().then(() => {
   // Expose tous les boutons à la commande vocale de Windows (Accès vocal) et aux lecteurs d'écran.
   app.setAccessibilitySupportEnabled(true);
   createWindow();
+  startMaVoixBridge();
   setTimeout(autoConnect, 1500);
   setInterval(autoConnect, 12000);
   const pkg = appArg(process.argv);
   if (pkg) openAppFromShortcut(pkg);
 });
+// ---------- pont Ma Voix : SMS et appels demandés par Ma Voix (Windows) et Ma Voix Clavier ----------
+let bridge = null;
+// Dossier commun aux applis Ma Voix du PC (%LOCALAPPDATA%\MaVoix), sinon le dossier de l'app.
+function bridgeFile() {
+  const base = process.platform === 'win32' && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'MaVoix') : app.getPath('userData');
+  return path.join(base, 'Mobile', 'pont.json');
+}
+// Le téléphone utilisé : le premier relié à l'app compagnon (câble, Wi‑Fi ou Bluetooth).
+function bridgePhone() {
+  for (const l of links.values()) if (l.connected) return l;
+  return null;
+}
+async function askWebPermission(origin) {
+  if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  const r = await dialog.showMessageBox(win, {
+    type: 'question', title: 'Ma Voix Mobile', noLink: true, defaultId: 1, cancelId: 1,
+    buttons: ['✓ Autoriser Ma Voix', '✕ Refuser'],
+    message: 'Autoriser Ma Voix à envoyer des SMS et à appeler avec ton téléphone ?',
+    detail: `Demande venue de ${origin}. Tu n'auras à répondre qu'une fois.`,
+  });
+  return r.response === 0;
+}
+async function startMaVoixBridge() {
+  try {
+    bridge = await startBridge({
+      file: bridgeFile(), phone: bridgePhone, askWeb: askWebPermission,
+      webTokens: { get: o => store.webToken(o), set: (o, t) => store.setWebToken(o, t) },
+      onUse: e => send('app:toast', { text: e.kind === 'sms' ? `✓ SMS envoyé à ${e.to} (demandé par Ma Voix)` : `📞 Appel vers ${e.to} (demandé par Ma Voix)` }),
+    });
+  } catch (err) { console.error('Pont Ma Voix indisponible :', err.message); }
+}
+handle('pont:status', () => ({ actif: !!bridge, port: bridge ? bridge.port : null, autorises: store.webOrigins() }));
+handle('pont:oublier', () => { store.clearWebTokens(); return true; });
+
 app.on('window-all-closed', () => {
+  if (bridge) bridge.close();
   mirror.stopAll();
   for (const s of [...toolbars.keys()]) closeToolbar(s);
   for (const l of links.values()) l.close();

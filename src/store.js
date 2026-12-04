@@ -77,6 +77,18 @@ class Store {
     this.save();
   }
 
+  // Jetons donnés aux pages Ma Voix autorisées à passer par le pont local (origine -> jeton).
+  webToken(origin) { return (this.data.webTokens && this.data.webTokens[origin]) || null; }
+
+  setWebToken(origin, token) {
+    this.data.webTokens = { ...(this.data.webTokens || {}), [origin]: token };
+    this.save();
+  }
+
+  webOrigins() { return Object.keys(this.data.webTokens || {}); }
+
+  clearWebTokens() { delete this.data.webTokens; this.save(); }
+
   forget(id) {
     delete this.data.phones[id];
     this.save();

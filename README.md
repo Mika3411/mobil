@@ -112,6 +112,15 @@ Sur certains Xiaomi, active aussi « Débogage USB (paramètres de sécurité) �
 - Avant une vraie publication, signe l'APK avec ta propre clé (Android Studio › Build › Generate Signed APK) au lieu de la clé de debug utilisée par défaut.
 - L'`.exe` n'est pas signé : Windows affiche « éditeur inconnu » au premier lancement (Informations complémentaires › Exécuter quand même). Un certificat de signature de code supprime cet avertissement, mais il est payant.
 
+## Pont Ma Voix (SMS et appels depuis les autres applis Ma Voix)
+
+Ma Voix Mobile ouvre un petit « pont » sur le PC, seulement sur 127.0.0.1 (port 47917, sinon au hasard).
+Ma Voix (Windows) et Ma Voix Clavier peuvent lui demander d'envoyer un SMS ou de lancer un appel par le téléphone relié.
+
+- Applis du PC : lire `%LOCALAPPDATA%\MaVoix\Mobile\pont.json` (`port`, `jeton`), puis envoyer l'en-tête `X-MaVoix-Jeton`.
+- Ma Voix (page web) : `POST /autoriser` ; Ma Voix Mobile demande une fois « Autoriser Ma Voix ? » et renvoie un jeton propre à cette adresse. Seules les adresses de Ma Voix sont acceptées.
+- `GET /etat`, `GET /contacts`, `POST /sms` `{ "to": "06…", "body": "…" }`, `POST /appel` `{ "number": "06…" }`. Réponses `{ ok, data }` ou `{ ok: false, error }`.
+
 ## Structure du code
 
 ```
