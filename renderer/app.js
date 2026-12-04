@@ -398,9 +398,20 @@ function renderApps() {
   const q = fold($('#apps-search').value.trim());
   const recent = readRecent();
   const rank = a => (appsState.open.has(a.pkg) ? 0 : recent.includes(a.pkg) ? 1 : 2);
+  // Pertinence : nom exact, puis nom qui commence par le texte (ou un mot du nom),
+  // puis nom qui le contient, puis seulement le nom de paquet.
+  const match = a => {
+    if (!q) return 0;
+    const n = fold(a.label);
+    if (n === q) return 1;
+    if (n.startsWith(q)) return 2;
+    if (n.split(/[^\p{L}\p{N}]+/u).some(w => w.startsWith(q))) return 3;
+    if (n.includes(q)) return 4;
+    return fold(a.pkg).includes(q) ? 5 : 9;
+  };
   const list = appsState.list
-    .filter(a => !q || fold(a.label).includes(q) || fold(a.pkg).includes(q))
-    .sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? recent.indexOf(a.pkg) - recent.indexOf(b.pkg) : 0) || a.label.localeCompare(b.label, 'fr'));
+    .filter(a => match(a) < 9)
+    .sort((a, b) => match(a) - match(b) || rank(a) - rank(b) || (rank(a) === 1 ? recent.indexOf(a.pkg) - recent.indexOf(b.pkg) : 0) || a.label.localeCompare(b.label, 'fr'));
   grid.replaceChildren();
   if (!list.length) grid.append(el('div', { className: 'empty-state', textContent: 'Aucune application trouvée' }));
   for (const a of list) {
