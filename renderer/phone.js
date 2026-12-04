@@ -222,6 +222,17 @@ async function loadThreads() {
   renderThreads();
 }
 
+// Conversations lues dans Mobil : Android réserve le marquage « lu » à l'app SMS par défaut,
+// donc Mobil retient lui-même la date du dernier message vu dans chaque conversation.
+const READ_KEY = 'mobil.readThreads';
+let readThreads = {};
+try { readThreads = JSON.parse(localStorage.getItem(READ_KEY) || '{}') || {}; } catch { readThreads = {}; }
+const isUnread = t => !!t.unread && !(readThreads[`${link.serial}:${t.threadId}`] >= t.date);
+function markThreadRead(t) {
+  readThreads[`${link.serial}:${t.threadId}`] = t.date || Date.now();
+  try { localStorage.setItem(READ_KEY, JSON.stringify(readThreads)); } catch { /* stockage indisponible */ }
+}
+
 function renderThreads() {
   const ul = $('#threads');
   ul.replaceChildren();
@@ -229,7 +240,7 @@ function renderThreads() {
   const list = threads.filter(t => !q || (t.name || '').toLowerCase().includes(q) || t.address.includes(q) || t.snippet.toLowerCase().includes(q));
   if (!list.length) ul.append(el('li', { className: 'empty-state', textContent: link.connected ? 'Aucune conversation' : '' }));
   for (const t of list) {
-    const li = el('li', { className: (currentThread && currentThread.threadId === t.threadId ? 'active ' : '') + (t.unread ? 'unread' : '') },
+    const li = el('li', { className: (currentThread && currentThread.threadId === t.threadId ? 'active ' : '') + (isUnread(t) ? 'unread' : '') },
       el('div', { className: 'avatar', textContent: initials(t.name || t.address) }),
       el('div', { className: 'grow' },
         el('div', { className: 'title', textContent: t.name || t.address }),
@@ -248,9 +259,19 @@ async function openThread(t, keepScroll = false) {
   $('#conv-title').className = '';
   $('#conv-title').textContent = t.name ? `${t.name} · ${t.address}` : t.address;
   enableComposer(true);
+  markThreadRead(t);
   renderThreads();
   const msgs = await tryPhone('sms.messages', { threadId: t.threadId, limit: 300 });
-  if (msgs && currentThread === t) renderConversation(msgs, keepScroll);
+  if (msgs && currentThread === t) {
+    renderConversation(msgs, keepScroll);
+    // Le dernier message affiché compte comme lu, même s'il est arrivé après la liste.
+    const last = msgs.reduce((m, x) => Math.max(m, x.date || 0), 0);
+    if (last > (t.date || 0)) {
+      t.date = last;
+      markThreadRead(t);
+      renderThreads();
+    }
+  }
 }
 
 function renderConversation(msgs) {
