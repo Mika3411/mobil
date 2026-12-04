@@ -482,3 +482,9 @@ main { overflow: hidden; display: flex; flex-direction: column; padding: 20px 26
 .app-tile.open .app-open { border-color: var(--ok); }
 .app-tile.open .app-state { color: var(--ok); }
 .app-close { width: 100%; }
+
+/* Grille de photos à hauteur fixe : dans une zone sans défilement, des cases carrées
+   (aspect-ratio) débordaient de leurs lignes écrasées et s'empilaient les unes sur les autres. */
+.photos { grid-auto-rows: 160px; }
+:where(html.big) .photos { grid-auto-rows: 200px; }
+.photo { aspect-ratio: auto; height: 100%; min-height: 0; }
