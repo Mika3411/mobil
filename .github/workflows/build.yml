@@ -20,8 +20,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.MOBIL_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mobil.jks"
+            echo "MOBIL_KEYSTORE=$RUNNER_TEMP/mobil.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Pas de secret MOBIL_KEYSTORE_B64 : APK signé avec une clé de debug jetable."
+          fi
       - name: Compiler l'APK
         working-directory: android
+        env:
+          MOBIL_KEYSTORE_PASSWORD: ${{ secrets.MOBIL_KEYSTORE_PASSWORD }}
+          MOBIL_KEY_ALIAS: ${{ secrets.MOBIL_KEY_ALIAS }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
