@@ -37,7 +37,8 @@ class MainActivity : Activity() {
             Perm("calls", "Appels", "Voir qui appelle, décrocher, raccrocher et appeler depuis le PC.",
                 arrayOf("android.permission.READ_PHONE_STATE", "android.permission.READ_CALL_LOG",
                     "android.permission.CALL_PHONE", "android.permission.ANSWER_PHONE_CALLS")),
-            Perm("contacts", "Contacts", "Afficher les noms au lieu des numéros.", arrayOf("android.permission.READ_CONTACTS")),
+            Perm("contacts", "Contacts", "Afficher les noms, et ajouter, modifier ou supprimer des contacts depuis le PC.",
+                arrayOf("android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS")),
             Perm("photos", "Photos", "Parcourir tes photos récentes depuis le PC.", arrayOf(photo)),
         )
     }

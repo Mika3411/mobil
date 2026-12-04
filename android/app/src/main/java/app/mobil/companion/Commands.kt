@@ -1,6 +1,7 @@
 package app.mobil.companion
 
 import android.annotation.SuppressLint
+import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
@@ -48,6 +49,9 @@ class Commands(private val ctx: Context) {
         "notif.reply" -> NotifListener.reply(req.getString("key"), req.getString("text"))
         "notif.action" -> NotifListener.action(req.getString("key"), req.getInt("index"))
         "contacts.list" -> contacts()
+        "contacts.add" -> contactAdd(req.getString("name"), strings(req.optJSONArray("numbers")))
+        "contacts.update" -> contactUpdate(req.getLong("id"), req.getString("name"), strings(req.optJSONArray("numbers")))
+        "contacts.delete" -> contactDelete(req.getLong("id"))
         "photos.list" -> photos(req.optInt("limit", 60), req.optInt("offset", 0))
         "photos.thumb" -> thumb(req.getLong("photoId"), req.optInt("size", 256))
         "phone.ring" -> ring(true)
@@ -142,6 +146,92 @@ class Commands(private val ctx: Context) {
         }
         for (o in byId.values) out.put(o)
         return out
+    }
+
+    private fun strings(a: JSONArray?): List<String> {
+        if (a == null) return emptyList()
+        return (0 until a.length()).map { a.getString(it).trim() }.filter { it.isNotEmpty() }
+    }
+
+    private fun needWrite() {
+        if (!granted("android.permission.WRITE_CONTACTS")) {
+            throw IllegalStateException("Autorise la modification des contacts dans Mobil Compagnon")
+        }
+    }
+
+    private fun phoneInsert(rawIndex: Int?, rawId: Long?, number: String): ContentProviderOperation {
+        val b = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+        if (rawIndex != null) b.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawIndex)
+        else b.withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
+        return b.withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+            .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, number)
+            .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)
+            .build()
+    }
+
+    /** Crée un contact sur le téléphone (compte local). Renvoie son identifiant. */
+    fun contactAdd(name: String, numbers: List<String>): JSONObject {
+        needWrite()
+        require(name.isNotBlank() || numbers.isNotEmpty()) { "Il faut un nom ou un numéro" }
+        val ops = ArrayList<ContentProviderOperation>()
+        ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+            .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
+            .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null)
+            .build())
+        ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+            .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+            .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+            .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name.trim())
+            .build())
+        for (n in numbers) ops.add(phoneInsert(0, null, n))
+        val res = ctx.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+        val rawId = res[0].uri?.let { ContentUris.parseId(it) } ?: -1L
+        var contactId = -1L
+        ctx.contentResolver.query(ContactsContract.RawContacts.CONTENT_URI, arrayOf(ContactsContract.RawContacts.CONTACT_ID),
+            ContactsContract.RawContacts._ID + "=?", arrayOf(rawId.toString()), null)?.use { if (it.moveToFirst()) contactId = it.getLong(0) }
+        synchronized(nameCache) { nameCache.clear() }
+        return JSONObject().put("id", contactId)
+    }
+
+    private fun rawIds(contactId: Long): List<Long> {
+        val ids = ArrayList<Long>()
+        ctx.contentResolver.query(ContactsContract.RawContacts.CONTENT_URI, arrayOf(ContactsContract.RawContacts._ID),
+            ContactsContract.RawContacts.CONTACT_ID + "=? AND " + ContactsContract.RawContacts.DELETED + "=0",
+            arrayOf(contactId.toString()), null)?.use { while (it.moveToNext()) ids.add(it.getLong(0)) }
+        return ids
+    }
+
+    /** Change le nom et remplace la liste des numéros d'un contact. */
+    fun contactUpdate(id: Long, name: String, numbers: List<String>): Boolean {
+        needWrite()
+        val raws = rawIds(id)
+        require(raws.isNotEmpty()) { "Contact introuvable" }
+        val sel = ContactsContract.Data.RAW_CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + "=?"
+        val ops = ArrayList<ContentProviderOperation>()
+        for (raw in raws) {
+            ops.add(ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                .withSelection(sel, arrayOf(raw.toString(), ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)).build())
+            ops.add(ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                .withSelection(sel, arrayOf(raw.toString(), ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)).build())
+        }
+        val first = raws[0]
+        ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+            .withValue(ContactsContract.Data.RAW_CONTACT_ID, first)
+            .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+            .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name.trim())
+            .build())
+        for (n in numbers) ops.add(phoneInsert(null, first, n))
+        ctx.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+        synchronized(nameCache) { nameCache.clear() }
+        return true
+    }
+
+    /** Supprime un contact du téléphone. */
+    fun contactDelete(id: Long): Boolean {
+        needWrite()
+        val n = ctx.contentResolver.delete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id), null, null)
+        synchronized(nameCache) { nameCache.clear() }
+        return n > 0
     }
 
     // ---------- SMS ----------
