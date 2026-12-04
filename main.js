@@ -426,6 +426,8 @@ const toolbars = new Map(); // serial -> BrowserWindow
 const followers = new Map(); // serial -> suivi de la fenêtre scrcpy
 
 /** Place l'écran du téléphone au centre et garde la place de la barre à sa droite. */
+const mirrorRatio = new Map(); // serial -> largeur/hauteur de l'écran du téléphone (portrait)
+
 async function mirrorLayout(serial, maxSize) {
   const area = screen.getPrimaryDisplay().workArea;
   let size = null;
@@ -433,6 +435,7 @@ async function mirrorLayout(serial, maxSize) {
   const ratio = size && size.width && size.height ? Math.min(size.width, size.height) / Math.max(size.width, size.height) : 0.46;
   let h = area.height - 90;
   if (maxSize > 0) h = Math.min(h, maxSize);
+  mirrorRatio.set(serial, ratio);
   const w = Math.round(h * ratio);
   const x = area.x + Math.round((area.width - w - TOOLBAR_W - 24) / 2);
   const y = area.y + 40;
@@ -459,6 +462,32 @@ function openToolbar(serial, x, y) {
 }
 
 /** Garde la barre collée au bord droit de la fenêtre du téléphone, même quand on la déplace. */
+/**
+ * Où mettre la barre par rapport à la fenêtre du téléphone (d, en DIP) :
+ * 1. fenêtre agrandie ou plein écran avec bandes noires : dans la fenêtre, juste à droite de l'image ;
+ * 2. sinon à l'extérieur à droite, 3. à l'extérieur à gauche, 4. dans la fenêtre contre le bord droit.
+ * Toujours entièrement visible sur l'écran qui contient la fenêtre (barre des tâches comprise en plein écran).
+ */
+function toolbarPlace(d, ratio) {
+  const disp = screen.getDisplayMatching({ x: Math.round(d.x), y: Math.round(d.y), width: Math.max(1, Math.round(d.width)), height: Math.max(1, Math.round(d.height)) });
+  const full = d.width >= disp.bounds.width - 2 && d.height >= disp.bounds.height - 2;
+  const area = full ? disp.bounds : disp.workArea;
+  const W = TOOLBAR_W, gap = 8;
+  const height = Math.min(TOOLBAR_H_MAX, area.height - 16);
+  const right = area.x + area.width, bottom = area.y + area.height;
+  const imgH = Math.max(0, d.height - (full ? 0 : 32));
+  const imgW = Math.round(imgH * ratio);
+  let x;
+  if (d.width - imgW >= 2 * (W + gap * 2)) x = d.x + (d.width + imgW) / 2 + gap; // bandes noires : à côté de l'image
+  else if (d.x + d.width + W <= right) x = d.x + d.width; // dehors à droite
+  else if (d.x - W >= area.x) x = d.x - W; // dehors à gauche
+  else x = Math.min(d.x + d.width, right) - W - gap; // dedans, contre le bord droit
+  x = Math.max(area.x, Math.min(Math.round(x), right - W));
+  let y = Math.max(area.y + 8, Math.round(d.y + (full ? 8 : 40)));
+  y = Math.min(y, bottom - height);
+  return { x, y, height };
+}
+
 function attachToolbar(serial, t) {
   const h = t.getNativeWindowHandle();
   const hwnd = h.length >= 8 ? h.readBigUInt64LE(0).toString() : h.readUInt32LE(0).toString();
@@ -468,8 +497,10 @@ function attachToolbar(serial, t) {
     if (t.isDestroyed()) return;
     if (r.minimized || r.width <= 0) { t.hide(); return; }
     const d = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r;
-    t.setPosition(Math.round(d.x + d.width), Math.round(d.y));
-    t.setAlwaysOnTop(r.foreground);
+    const p = toolbarPlace(d, mirrorRatio.get(serial) || 0.46);
+    t.setBounds({ x: p.x, y: p.y, width: t.getBounds().width, height: p.height });
+    // Au-dessus même d'une fenêtre scrcpy en plein écran.
+    if (r.foreground) t.setAlwaysOnTop(true, 'screen-saver'); else t.setAlwaysOnTop(false);
     if (!t.isVisible()) t.showInactive();
     if (r.foreground) t.moveTop();
   });
