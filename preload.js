@@ -5,6 +5,7 @@ const call = (ch, ...args) => ipcRenderer.invoke(ch, ...args);
 contextBridge.exposeInMainWorld('mobil', {
   toolsStatus: () => call('tools:status'),
   listDevices: () => call('devices:list'),
+  openDevSettings: () => call('device:devSettings'),
   deviceInfo: s => call('device:info', s),
   switchToWifi: s => call('device:wifi', s),
   connect: host => call('device:connect', host),

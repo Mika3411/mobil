@@ -405,6 +405,14 @@ handle('qr:cancel', () => { if (qr) qr.cancel(); qr = null; });
 handle('wifi:discover', async () => (await adb.mdnsServices())
   .filter(s => s.type.startsWith('_adb-tls-connect')));
 
+// Aide à l'appairage : ouvre l'écran « Options pour les développeurs » du téléphone branché.
+handle('device:devSettings', async () => {
+  const d = (await adb.listDevices()).find(x => x.state === 'device');
+  if (!d) throw new Error('aucun téléphone autorisé par câble ou Wi‑Fi adb pour l\'instant');
+  await adb.run(['shell', 'am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS'], { serial: d.serial });
+  return d.model || d.serial;
+});
+
 handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 // ---------- barre de boutons à côté de l'écran du téléphone ----------

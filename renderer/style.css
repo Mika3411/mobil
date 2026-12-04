@@ -518,3 +518,25 @@ main { overflow: hidden; display: flex; flex-direction: column; padding: 20px 26
 /* ---------- applications : logos et sélection ---------- */
 img.app-ico { object-fit: contain; background: transparent; }
 .app-tile.selected .app-open { border: 3px solid var(--accent); background: #222a3a; }
+
+/* ---------- aide à l'appairage ---------- */
+.help-btn { flex: none; margin-left: auto; margin-right: 10px; }
+.big-help { margin: 14px auto 0; display: block; }
+.help-link { margin-top: 8px; }
+.pair-help[open] { display: flex; flex-direction: column; gap: 14px; }
+.pair-help > * { flex: none; }
+.pair-help h2 { font-size: 24px; }
+.ph-home { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; flex: 1 1 auto !important; min-height: 0; }
+.ph-home p { grid-column: 1 / -1; margin: 0; font-size: 20px; }
+.ph-home button { min-height: 110px; font-size: 22px; font-weight: 600; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.ph-home small { font-size: 16px; font-weight: 400; color: var(--muted); }
+.ph-step { flex: 1 1 auto !important; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.ph-icon { font-size: 64px; line-height: 1; }
+.ph-step h3 { font-size: 26px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0; }
+.ph-items { text-align: left; font-size: 20px; line-height: 1.5; max-width: 900px; margin: 0; padding-left: 28px; }
+.ph-items li { margin: 6px 0; }
+.ph-check { font-size: 20px; font-weight: 600; margin: 0; }
+.ph-check.ok { color: var(--ok); }
+.ph-check.warn { color: var(--warn); }
+.ph-nav { display: flex; justify-content: space-between; gap: 14px; }
+.ph-nav button { min-height: 72px; min-width: 240px; font-size: 21px; }

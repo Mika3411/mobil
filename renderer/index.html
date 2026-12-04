@@ -33,6 +33,7 @@
         <li>Clique ci-dessous : ton téléphone apparaît, il suffit de le choisir.</li>
       </ol>
       <button id="btn-add-empty" class="primary" aria-label="Ajouter un téléphone">＋ Ajouter un téléphone</button>
+      <button class="help-btn big-help" data-help="" aria-label="Aide à l'appairage">❓ Aide pour relier le téléphone</button>
     </section>
 
     <section id="device" hidden>
@@ -230,6 +231,7 @@
   <dialog id="add-dialog" class="add-dialog">
     <div class="dlg-head">
       <h2>Ajouter un téléphone</h2>
+      <button class="help-btn" data-help="" aria-label="Aide à l'appairage">❓ Aide</button>
       <button id="add-close" class="x" title="Fermer" aria-label="Fermer">✕</button>
     </div>
     <section class="conn" data-conn-pane="nearby">
@@ -239,6 +241,7 @@
         <div id="pair-code" class="pair-code">··· ···</div>
         <p id="pair-msg" class="muted">Connexion au téléphone…</p>
         <button id="pair-cancel">Annuler</button>
+        <button class="help-link" data-help="nearby" aria-label="Aide pour relier avec Mobil Compagnon">❓ Ça ne marche pas ?</button>
       </div>
       <details class="get-app">
         <summary>Mobil Compagnon n'est pas encore sur le téléphone ?</summary>
@@ -271,6 +274,7 @@
         <li>Branche le câble USB et appuie sur « Autoriser » sur le téléphone.</li>
       </ol>
       <p class="muted small">Le téléphone apparaît tout seul dans la liste à gauche.</p>
+      <button class="help-link" data-help="usb" aria-label="Aide pour relier par câble">❓ Ça ne marche pas ?</button>
     </section>
 
     <section class="conn" data-conn-pane="wifi" hidden>
@@ -311,6 +315,7 @@
         </ol>
       </div>
       <p id="qr-status" class="qr-status">Préparation du QR code…</p>
+      <button class="help-link" data-help="qr" aria-label="Aide pour le QR code">❓ Ça ne marche pas ?</button>
       <button id="qr-retry" hidden>Nouveau QR code</button>
     </section>
 
@@ -335,6 +340,7 @@
         <button id="bt-connect" class="primary">Se connecter en Bluetooth</button>
       </div>
       <p id="bt-msg" class="muted small"></p>
+      <button class="help-link" data-help="nearby" aria-label="Aide pour le Bluetooth">❓ Ça ne marche pas ?</button>
     </section>
   </dialog>
 
@@ -442,6 +448,32 @@
     <div id="trash-grid" class="photos trash-grid"></div>
   </dialog>
 
+  <dialog id="pair-help" class="photo-viewer pair-help" aria-label="Aide à l'appairage">
+    <div class="dlg-head">
+      <h2 id="ph-title">Aide à l'appairage</h2>
+      <button id="ph-close" class="x" title="Fermer" aria-label="Fermer l'aide">✕</button>
+    </div>
+    <div id="ph-home" class="ph-home">
+      <p>Choisis comment tu veux relier ton téléphone :</p>
+      <button data-ph="usb" aria-label="Aide pour relier par câble USB">🔌 Par câble USB<small>Le plus simple, toutes les fonctions</small></button>
+      <button data-ph="qr" aria-label="Aide pour relier en Wi-Fi avec un QR code">▦ En Wi‑Fi avec un QR code<small>Sans câble, Android 11 et plus</small></button>
+      <button data-ph="wifi" aria-label="Aide pour relier en Wi-Fi avec un code">📶 En Wi‑Fi avec un code<small>Sans câble, Android 11 et plus</small></button>
+      <button data-ph="nearby" aria-label="Aide pour relier avec Mobil Compagnon">📱 Avec Mobil Compagnon<small>Messages, appels, photos sans câble</small></button>
+    </div>
+    <div id="ph-step" class="ph-step" hidden>
+      <div id="ph-icon" class="ph-icon" aria-hidden="true"></div>
+      <h3 id="ph-step-title"></h3>
+      <ol id="ph-items" class="ph-items"></ol>
+      <button id="ph-dev" aria-label="Ouvrir les options pour les développeurs sur le téléphone" hidden>⚙️ Ouvrir les options développeur sur le téléphone (câble branché)</button>
+      <p id="ph-dev-msg" class="muted" aria-live="polite"></p>
+      <p id="ph-check" class="ph-check" aria-live="polite" hidden></p>
+    </div>
+    <div class="ph-nav">
+      <button id="ph-prev" hidden>◀ Précédent</button>
+      <button id="ph-next" class="primary" hidden>Suivant ▶</button>
+    </div>
+  </dialog>
+
   <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo en grand">
     <div class="viewer-stage">
       <img id="viewer-img" alt="">
@@ -462,5 +494,6 @@
   <script src="app.js"></script>
   <script src="phone.js"></script>
   <script src="connect.js"></script>
+  <script src="pairhelp.js"></script>
 </body>
 </html>
