@@ -160,20 +160,25 @@ handle('contacts:add', (serial, name, numbers) => {
   if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
   return getLink(serial).request('contacts.add', c);
 });
-// Modifier et supprimer sont coupés : sur le Galaxy S24, une suppression a effacé un autre contact.
-const CONTACT_EDIT_DISABLED = true;
-handle('contacts:update', (serial, id, name, numbers) => {
-  if (CONTACT_EDIT_DISABLED) throw new Error('Désactivé temporairement');
-  if (!Number.isInteger(id) || id < 0) throw new Error('Contact inconnu');
-  const c = { id, name: cleanName(name), numbers: cleanNumbers(numbers) };
+// Modifier et supprimer : l'app compagnon (version 7 ou plus) revérifie chaque fiche brute
+// (appartenance, nom attendu, non supprimée) avant de toucher quoi que ce soit.
+function contactTarget(id, expectName, raws) {
+  if (!Number.isSafeInteger(id) || id < 0) throw new Error('Contact inconnu');
+  const name = String(expectName || '');
+  if (!name) throw new Error('Contact inconnu');
+  const list = Array.isArray(raws) ? raws : [];
+  if (!list.length || list.length > 5 || !list.every(r => Number.isSafeInteger(r) && r >= 0)) {
+    throw new Error('Mets à jour Mobil Compagnon pour modifier les contacts');
+  }
+  return { id, expectName: name, raws: list };
+}
+handle('contacts:update', (serial, id, expectName, raws, name, numbers) => {
+  const c = { ...contactTarget(id, expectName, raws), name: cleanName(name), numbers: cleanNumbers(numbers) };
   if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
   return getLink(serial).request('contacts.update', c);
 });
-handle('contacts:delete', (serial, id) => {
-  if (CONTACT_EDIT_DISABLED) throw new Error('Désactivé temporairement');
-  if (!Number.isInteger(id) || id < 0) throw new Error('Contact inconnu');
-  return getLink(serial).request('contacts.delete', { id });
-});
+handle('contacts:delete', (serial, id, expectName, raws) =>
+  getLink(serial).request('contacts.delete', contactTarget(id, expectName, raws)));
 
 handle('companion:request', (serial, cmd, params) => {
   if (!ALLOWED.has(cmd)) throw new Error('Commande non autorisée');

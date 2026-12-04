@@ -430,10 +430,9 @@ function openContactEdit(c) {
   $('#ce-name').value = c ? c.name : '';
   $('#ce-numbers').replaceChildren(...((c && c.numbers.length ? c.numbers : ['']).map(numberRow)));
   for (const id of ['#ce-call', '#ce-sms', '#ce-delete']) $(id).hidden = !c || (id !== '#ce-delete' && !c.numbers.length);
-  // Modifier et supprimer sont désactivés : sur le Galaxy S24, une suppression a effacé un autre contact
-  // (bug en cours de correction). Une fiche existante se consulte seulement ; ajouter reste possible.
-  $('#ce-delete').hidden = true;
-  const readOnly = !!c;
+  // Un contact lu sans l'app compagnon à jour (sans ses fiches brutes) se consulte seulement.
+  const readOnly = !!c && !(Array.isArray(c.raws) && c.raws.length);
+  if (readOnly) $('#ce-delete').hidden = true;
   $('#ce-save').hidden = readOnly;
   $('#ce-add-number').hidden = readOnly;
   $('#ce-name').readOnly = readOnly;
@@ -441,12 +440,23 @@ function openContactEdit(c) {
     row.querySelector('input').readOnly = readOnly;
     row.querySelector('button').hidden = readOnly;
   }
-  if (readOnly) $('#ce-title').textContent = 'Fiche du contact (modification bientôt de retour)';
+  if (readOnly) $('#ce-title').textContent = 'Fiche du contact (mets à jour Mobil Compagnon pour la modifier)';
   $('#ce-actions').hidden = false;
   $('#ce-confirm').hidden = true;
   const dlg = $('#contact-edit');
   if (!dlg.open) dlg.showModal();
   $('#ce-name').focus();
+}
+
+/** Relit les contacts et renvoie la fiche à jour, seulement si rien n'a changé (même nom, mêmes fiches brutes). */
+async function freshContact(c) {
+  let list;
+  try { list = await loadContacts(true); } catch (err) { return { ok: false, error: err.message }; }
+  const now = list.find(x => x.id === c.id);
+  const same = now && now.name === c.name && Array.isArray(now.raws) && Array.isArray(c.raws) &&
+    now.raws.length === c.raws.length && now.raws.every(r => c.raws.includes(r));
+  if (!same) return { ok: false, error: 'Ce contact a changé sur le téléphone : rouvre sa fiche' };
+  return { ok: true, c: now };
 }
 
 const editNumbers = () => [...$('#ce-numbers').querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
@@ -464,9 +474,14 @@ $('#ce-save').addEventListener('click', async () => {
   const numbers = editNumbers();
   if (!name && !numbers.length) { toast('Indique un nom ou un numéro', true); return; }
   $('#ce-save').disabled = true;
-  const r = editing
-    ? await api.contactUpdate(link.serial, editing.id, name, numbers)
-    : await api.contactAdd(link.serial, name, numbers);
+  let r;
+  if (editing) {
+    // On relit le carnet juste avant : le contact doit toujours exister avec le même nom et les mêmes fiches.
+    const fresh = await freshContact(editing);
+    r = fresh.ok ? await api.contactUpdate(link.serial, fresh.c.id, fresh.c.name, fresh.c.raws, name, numbers) : fresh;
+  } else {
+    r = await api.contactAdd(link.serial, name, numbers);
+  }
   $('#ce-save').disabled = false;
   if (!r.ok) { toast(r.error, true); return; }
   $('#contact-edit').close();
@@ -484,7 +499,8 @@ $('#ce-confirm-no').addEventListener('click', () => { $('#ce-confirm').hidden = 
 $('#ce-confirm-yes').addEventListener('click', async () => {
   if (!editing) return;
   $('#ce-confirm-yes').disabled = true;
-  const r = await api.contactDelete(link.serial, editing.id);
+  const fresh = await freshContact(editing);
+  const r = fresh.ok ? await api.contactDelete(link.serial, fresh.c.id, fresh.c.name, fresh.c.raws) : fresh;
   $('#ce-confirm-yes').disabled = false;
   if (!r.ok) { toast(r.error, true); return; }
   $('#contact-edit').close();
