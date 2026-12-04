@@ -66,6 +66,11 @@ class LinkBase extends EventEmitter {
 
   request(cmd, params = {}, timeout = 20000) {
     if (!this.stream) return Promise.reject(new Error("Le téléphone n'est pas relié"));
+    // « id » et « cmd » sont réservés à l'enveloppe : un paramètre du même nom serait écrasé
+    // en silence (c'est ce qui a envoyé le numéro de requête à la place d'un contact).
+    if (params && (Object.hasOwn(params, 'id') || Object.hasOwn(params, 'cmd'))) {
+      return Promise.reject(new Error(`Paramètre réservé dans « ${cmd} » : id ou cmd`));
+    }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -99,7 +104,7 @@ class LinkBase extends EventEmitter {
 
 /** Liaison par adb (câble USB ou Wi‑Fi). */
 // versionCode de android/app/build.gradle.kts : à garder identique.
-const COMPANION_VERSION = 11;
+const COMPANION_VERSION = 12;
 
 function parseVersionCode(dumpsys) {
   const m = /versionCode=(\d+)/.exec(dumpsys || '');

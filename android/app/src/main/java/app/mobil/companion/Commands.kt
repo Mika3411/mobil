@@ -49,11 +49,11 @@ class Commands(private val ctx: Context) {
         "notif.reply" -> NotifListener.reply(req.getString("key"), req.getString("text"))
         "notif.action" -> NotifListener.action(req.getString("key"), req.getInt("index"))
         "contacts.list" -> contacts()
-        "contacts.debug" -> contactsDebug(req.getLong("id"), req.optLong("raw", -1))
+        "contacts.debug" -> contactsDebug(req.getLong("contactId"), req.optLong("raw", -1))
         "contacts.add" -> contactAdd(req.getString("name"), strings(req.optJSONArray("numbers")))
-        "contacts.update" -> contactUpdate(req.getLong("id"), req.getString("expectName"), longs(req.optJSONArray("raws")),
+        "contacts.update" -> contactUpdate(req.getLong("contactId"), req.getString("expectName"), longs(req.optJSONArray("raws")),
             req.getString("name"), strings(req.optJSONArray("numbers")))
-        "contacts.delete" -> contactDelete(req.getLong("id"), req.getString("expectName"), longs(req.optJSONArray("raws")))
+        "contacts.delete" -> contactDelete(req.getLong("contactId"), req.getString("expectName"), longs(req.optJSONArray("raws")))
         "apps.icons" -> appIcons(strings(req.optJSONArray("packages") ?: req.optJSONArray("pkgs")), req.optInt("size", 96))
         "photos.list" -> photos(req.optInt("limit", 60), req.optInt("offset", 0))
         "photos.thumb" -> thumb(req.getLong("photoId"), req.optInt("size", 256))

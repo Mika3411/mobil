@@ -170,7 +170,8 @@ function contactTarget(id, expectName, raws) {
   if (!list.length || list.length > 5 || !list.every(r => Number.isSafeInteger(r) && r >= 0)) {
     throw new Error('Mets à jour Mobil Compagnon pour modifier les contacts');
   }
-  return { id, expectName: name, raws: list };
+  // « contactId » et jamais « id » : « id » est le numéro de la requête vers le compagnon.
+  return { contactId: id, expectName: name, raws: list };
 }
 handle('contacts:update', (serial, id, expectName, raws, name, numbers) => {
   const c = { ...contactTarget(id, expectName, raws), name: cleanName(name), numbers: cleanNumbers(numbers) };
@@ -181,7 +182,7 @@ handle('contacts:update', (serial, id, expectName, raws, name, numbers) => {
 handle('contacts:delete', async (serial, id, expectName, raws) => {
   const t = contactTarget(id, expectName, raws);
   const list = await getLink(serial).request('contacts.list', {});
-  const c = (Array.isArray(list) ? list : []).find(x => x.id === t.id && x.name === t.expectName);
+  const c = (Array.isArray(list) ? list : []).find(x => x.id === t.contactId && x.name === t.expectName);
   if (!c) throw new Error('Ce contact a changé sur le téléphone : rouvre sa fiche');
   const key = store.addContactTrash({ name: c.name, numbers: c.numbers || [], starred: !!c.starred, phoneSerial: serial });
   try {
