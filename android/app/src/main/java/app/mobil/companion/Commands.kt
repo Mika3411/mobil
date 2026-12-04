@@ -173,9 +173,10 @@ class Commands(private val ctx: Context) {
      */
     private fun verifiedRaws(contactId: Long, expectName: String, raws: List<Long>): List<Long> {
         require(raws.isNotEmpty() && raws.size <= 5) { "Contact à vérifier : liste de fiches invalide" }
-        val listed = rawIds(contactId).toSet()
+        // Sur Samsung, une sélection sur contact_id renvoie un autre contact : on ne s'en sert jamais.
+        // Chaque fiche est relue par son seul _id, et on vérifie dans la ligne même contact, nom et état.
+        require(raws.toSet().size == raws.size) { "Contact à vérifier : fiches en double" }
         for (raw in raws) {
-            require(raw in listed) { "Sécurité : la fiche $raw n'appartient pas à ce contact, rien n'a été changé" }
             var ok = false
             // Jamais d'identifiant collé à l'URI : sur Samsung il peut être ignoré (et viser la 1re fiche).
             ctx.contentResolver.query(
@@ -272,13 +273,28 @@ class Commands(private val ctx: Context) {
         return JSONObject().put("id", contactId).put("raw", rawId)
     }
 
-    private fun rawIds(contactId: Long): List<Long> {
+    /**
+     * Lignes « nom » et « numéro » d'une fiche brute. Chaque ligne renvoyée est vérifiée :
+     * si l'une n'appartient pas à cette fiche, on arrête tout (la requête a été mal comprise).
+     * Ensuite on ne supprime que par Data._ID, une ligne à la fois.
+     */
+    private fun dataRowsOf(raw: Long): List<Long> {
         val ids = ArrayList<Long>()
-        ctx.contentResolver.query(ContactsContract.RawContacts.CONTENT_URI, arrayOf(ContactsContract.RawContacts._ID),
-            ContactsContract.RawContacts.CONTACT_ID + "=? AND " + ContactsContract.RawContacts.DELETED + "=0",
-            arrayOf(contactId.toString()), null)?.use { while (it.moveToNext()) ids.add(it.getLong(0)) }
-        // Garde-fou : un contact n'a jamais des dizaines de fiches ; si c'est le cas, la requête a été mal comprise.
-        require(ids.size <= 5) { "Sécurité : réponse inattendue du carnet d'adresses, rien n'a été changé" }
+        val name = ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE
+        val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
+        ctx.contentResolver.query(ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data._ID, ContactsContract.Data.RAW_CONTACT_ID, ContactsContract.Data.MIMETYPE),
+            ContactsContract.Data.RAW_CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + " IN (?,?)",
+            arrayOf(raw.toString(), name, phone), null)?.use { c ->
+            while (c.moveToNext()) {
+                val mime = c.getString(2)
+                require(c.getLong(1) == raw && (mime == name || mime == phone)) {
+                    "Sécurité : réponse inattendue du carnet d'adresses, rien n'a été changé"
+                }
+                ids.add(c.getLong(0))
+            }
+        }
+        require(ids.size <= 30) { "Sécurité : trop de lignes pour un seul contact, rien n'a été changé" }
         return ids
     }
 
@@ -286,13 +302,10 @@ class Commands(private val ctx: Context) {
     fun contactUpdate(id: Long, expectName: String, expectRaws: List<Long>, name: String, numbers: List<String>): Boolean {
         needWrite()
         val raws = verifiedRaws(id, expectName, expectRaws)
-        val sel = ContactsContract.Data.RAW_CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + "=?"
         val ops = ArrayList<ContentProviderOperation>()
-        for (raw in raws) {
+        for (raw in raws) for (dataId in dataRowsOf(raw)) {
             ops.add(ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
-                .withSelection(sel, arrayOf(raw.toString(), ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)).build())
-            ops.add(ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
-                .withSelection(sel, arrayOf(raw.toString(), ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)).build())
+                .withSelection(ContactsContract.Data._ID + "=?", arrayOf(dataId.toString())).build())
         }
         val first = raws[0]
         ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
@@ -311,14 +324,17 @@ class Commands(private val ctx: Context) {
         needWrite()
         val raws = verifiedRaws(id, expectName, expectRaws)
         var n = 0
-        val sel = ContactsContract.RawContacts._ID + "=? AND " + ContactsContract.RawContacts.CONTACT_ID + "=? AND " +
-            ContactsContract.RawContacts.DELETED + "=0"
+        val sel = ContactsContract.RawContacts._ID + "=?"
         for (raw in raws) {
-            val args = arrayOf(raw.toString(), id.toString())
-            // La même sélection doit viser exactement une fiche avant qu'on l'utilise pour supprimer.
-            val count = ctx.contentResolver.query(ContactsContract.RawContacts.CONTENT_URI,
-                arrayOf(ContactsContract.RawContacts._ID), sel, args, null)?.use { it.count } ?: 0
-            require(count == 1) { "Sécurité : sélection ambiguë ($count fiches), rien n'a été supprimé" }
+            val args = arrayOf(raw.toString())
+            // La même sélection doit viser exactement cette fiche (relue) avant qu'on l'utilise pour supprimer.
+            var count = 0; var same = false
+            ctx.contentResolver.query(ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.CONTACT_ID), sel, args, null)?.use {
+                count = it.count
+                if (count == 1 && it.moveToFirst()) same = it.getLong(0) == raw && it.getLong(1) == id
+            }
+            require(count == 1 && same) { "Sécurité : sélection ambiguë ($count fiches), rien n'a été supprimé" }
             n += ctx.contentResolver.delete(ContactsContract.RawContacts.CONTENT_URI, sel, args)
         }
         synchronized(nameCache) { nameCache.clear() }
