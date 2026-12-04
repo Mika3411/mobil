@@ -53,7 +53,7 @@ Pour le Bluetooth, Windows doit présenter le téléphone comme un port COM. Si 
    npm run setup
    npm start
    ```
-   `npm run setup` télécharge scrcpy 3.3.1 (qui contient adb) dans `vendor/`.
+   `npm run setup` télécharge scrcpy 5.0.1 (qui contient adb) dans `vendor/`.
 
 Pour créer un `.exe` portable à partager : `npm run dist` (le fichier arrive dans `dist/`).
 
