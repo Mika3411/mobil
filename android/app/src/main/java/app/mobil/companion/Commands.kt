@@ -229,7 +229,14 @@ class Commands(private val ctx: Context) {
     /** Supprime un contact du téléphone. */
     fun contactDelete(id: Long): Boolean {
         needWrite()
-        val n = ctx.contentResolver.delete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id), null, null)
+        // On supprime les fiches brutes une par une : sur Samsung, supprimer l'agrégat
+        // (Contacts/<id>) renvoie « ok » sans rien effacer réellement.
+        val raws = rawIds(id)
+        require(raws.isNotEmpty()) { "Contact introuvable" }
+        var n = 0
+        for (raw in raws) {
+            n += ctx.contentResolver.delete(ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, raw), null, null)
+        }
         synchronized(nameCache) { nameCache.clear() }
         return n > 0
     }
