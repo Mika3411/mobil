@@ -18,6 +18,7 @@
     <button id="btn-add" class="primary add-btn" aria-label="Ajouter un téléphone">＋ Ajouter un téléphone</button>
 
     <button id="btn-a11y" class="a11y-btn" aria-label="Accessibilité">♿ Accessibilité</button>
+    <button id="btn-trash" class="a11y-btn" aria-label="Corbeille">🗑 Corbeille</button>
 
     <div id="tools-warning" class="warning small" hidden></div>
   </aside>
@@ -197,7 +198,14 @@
           <button id="photos-all" aria-label="Tout sélectionner">Tout sélectionner</button>
           <button id="photos-none" aria-label="Ne sélectionner aucune photo">Aucune</button>
           <button id="photos-copy" class="primary" aria-label="Copier les photos choisies sur le PC" disabled>📋 Copier (0)</button>
+          <button id="photos-trash" class="danger adb-only" aria-label="Mettre les photos choisies à la corbeille" disabled>🗑 Supprimer (0)</button>
           <span id="photos-status" class="photos-status" aria-live="polite"></span>
+        </div>
+        <div class="photos-confirm" id="photos-confirm" hidden>
+          <p id="photos-confirm-text">Mettre ces photos à la corbeille ?</p>
+          <button id="photos-confirm-yes" class="danger" aria-label="Oui, mettre les photos à la corbeille">Oui, mettre à la corbeille</button>
+          <button id="photos-confirm-no" aria-label="Annuler la suppression des photos">Annuler</button>
+          <p class="muted small">Les photos supprimées vont dans le dossier Mobil/Corbeille du téléphone : rien n'est effacé.</p>
         </div>
         <div id="photos" class="photos"></div>
         <button id="photos-more" hidden>Afficher plus</button>
@@ -393,6 +401,31 @@
       <button id="ce-confirm-yes" class="danger" aria-label="Oui, supprimer le contact">Oui, supprimer</button>
       <button id="ce-confirm-no" aria-label="Annuler la suppression">Annuler</button>
     </div>
+  </dialog>
+
+  <dialog id="trash-dialog" class="photo-viewer trash-dialog" aria-label="Corbeille">
+    <div class="dlg-head">
+      <h2>🗑 Corbeille</h2>
+      <button id="trash-close" class="x" title="Fermer" aria-label="Fermer la corbeille">✕</button>
+    </div>
+    <nav class="tabs trash-tabs">
+      <button class="tab active" data-trash="photos" aria-label="Corbeille des photos">Photos</button>
+      <button class="tab" data-trash="contacts" aria-label="Corbeille des contacts">Contacts</button>
+    </nav>
+    <p class="muted small trash-note" id="trash-note"></p>
+    <div class="photos-bar">
+      <button id="trash-all" aria-label="Tout sélectionner dans la corbeille">Tout sélectionner</button>
+      <button id="trash-none" aria-label="Ne rien sélectionner dans la corbeille">Aucune</button>
+      <button id="trash-restore" class="primary" aria-label="Restaurer les éléments choisis" disabled>↩ Restaurer (0)</button>
+      <button id="trash-purge" class="danger" aria-label="Supprimer définitivement les éléments choisis" disabled>✕ Supprimer définitivement (0)</button>
+      <span id="trash-status" class="photos-status" aria-live="polite"></span>
+    </div>
+    <div class="photos-confirm" id="trash-confirm" hidden>
+      <p id="trash-confirm-text"></p>
+      <button id="trash-confirm-yes" class="danger" aria-label="Oui, supprimer définitivement">Oui, supprimer définitivement</button>
+      <button id="trash-confirm-no" aria-label="Annuler la suppression définitive">Annuler</button>
+    </div>
+    <div id="trash-grid" class="photos trash-grid"></div>
   </dialog>
 
   <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo en grand">

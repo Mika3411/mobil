@@ -61,6 +61,22 @@ class Store {
     this.save();
   }
 
+  /** Corbeille des contacts : copie gardée par Mobil avant chaque suppression. */
+  contactTrash() { return Array.isArray(this.data.contactTrash) ? [...this.data.contactTrash] : []; }
+
+  addContactTrash(entry) {
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    this.data.contactTrash = [{ ...entry, key, deletedAt: Date.now() }, ...this.contactTrash()].slice(0, 500);
+    this.save();
+    return key;
+  }
+
+  removeContactTrash(keys) {
+    const drop = new Set(keys);
+    this.data.contactTrash = this.contactTrash().filter(e => !drop.has(e.key));
+    this.save();
+  }
+
   forget(id) {
     delete this.data.phones[id];
     this.save();

@@ -503,3 +503,14 @@ main { overflow: hidden; display: flex; flex-direction: column; padding: 20px 26
   content: ""; position: absolute; left: 8px; bottom: 8px; width: 18px; height: 18px; border-radius: 50%;
   border: 3px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin .9s linear infinite; z-index: 1;
 }
+
+/* ---------- corbeille ---------- */
+.photos-confirm { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 12px 14px; border: 2px solid var(--err); border-radius: var(--radius); background: rgba(255, 93, 93, .08); }
+.photos-confirm p { flex: 1 1 100%; margin: 0; font-weight: 600; }
+.photos-confirm p.muted { font-weight: 400; }
+.trash-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+.trash-dialog > * { flex: none; }
+.trash-dialog .pager { flex: 1 1 auto; min-height: 0; }
+.trash-dialog .trash-note { margin: 0; }
+.trash-grid.list li.selected { background: #222a3a; outline: 3px solid var(--accent); outline-offset: -3px; }
+.trash-name { display: grid; place-items: center; height: 100%; padding: 8px; font-size: 14px; color: var(--muted); text-align: center; word-break: break-all; }

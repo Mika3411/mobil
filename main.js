@@ -177,8 +177,20 @@ handle('contacts:update', (serial, id, expectName, raws, name, numbers) => {
   if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
   return getLink(serial).request('contacts.update', c);
 });
-handle('contacts:delete', (serial, id, expectName, raws) =>
-  getLink(serial).request('contacts.delete', contactTarget(id, expectName, raws)));
+// Avant de supprimer, Mobil garde une copie du contact dans sa corbeille (restaurable).
+handle('contacts:delete', async (serial, id, expectName, raws) => {
+  const t = contactTarget(id, expectName, raws);
+  const list = await getLink(serial).request('contacts.list', {});
+  const c = (Array.isArray(list) ? list : []).find(x => x.id === t.id && x.name === t.expectName);
+  if (!c) throw new Error('Ce contact a changé sur le téléphone : rouvre sa fiche');
+  const key = store.addContactTrash({ name: c.name, numbers: c.numbers || [], starred: !!c.starred, phoneSerial: serial });
+  try {
+    return await getLink(serial).request('contacts.delete', t);
+  } catch (err) {
+    store.removeContactTrash([key]);
+    throw err;
+  }
+});
 
 handle('companion:request', (serial, cmd, params) => {
   if (!ALLOWED.has(cmd)) throw new Error('Commande non autorisée');
@@ -624,6 +636,69 @@ handle('photos:copy', async (serial, photos) => {
   shell.openPath(folder);
   return { folder, done, failed: failed.length };
 });
+
+// Supprimer : les photos vont dans le dossier Mobil/Corbeille du téléphone (rien n'est effacé). adb seulement.
+handle('photos:trash', async (serial, photos) => {
+  if (/^(bt|net):/.test(serial)) throw new Error('Supprimer des photos demande le câble ou le Wi‑Fi adb');
+  const list = (Array.isArray(photos) ? photos : []).slice(0, 500);
+  if (!list.length) throw new Error('Aucune photo choisie');
+  const moved = [];
+  const failed = [];
+  for (const p of list) {
+    try {
+      await adb.trashPhoto(serial, cleanPhoto(p).path);
+      moved.push(Number(p.id));
+      photoCache.delete(`${serial}:${Number(p.id)}`);
+    } catch (err) { failed.push(err.message); }
+    send('photos:progress', { done: moved.length + failed.length, total: list.length, trash: true });
+  }
+  return { moved, failed, folder: adb.TRASH_DIR.replace(/^\/sdcard\//, '') };
+});
+
+// ---------- corbeille : photos (dossier Mobil/Corbeille du téléphone) et contacts (copies gardées par Mobil) ----------
+const adbOnly = serial => { if (/^(bt|net):/.test(serial)) throw new Error('La corbeille des photos demande le câble ou le Wi‑Fi adb'); };
+const nameList = names => (Array.isArray(names) ? names : []).slice(0, 500).map(String);
+handle('trash:photos', serial => { adbOnly(serial); return adb.listTrash(serial); });
+handle('trash:thumb', async (serial, name) => {
+  adbOnly(serial);
+  const dir = path.join(photoCacheRoot, 'corbeille');
+  fs.mkdirSync(dir, { recursive: true });
+  const local = await adb.pullTrash(serial, name, dir);
+  try {
+    const img = await nativeImage.createThumbnailFromPath(local, { width: 256, height: 256 });
+    return img.isEmpty() ? null : img.toDataURL();
+  } catch { return null; }
+});
+handle('trash:restorePhotos', async (serial, names) => {
+  adbOnly(serial);
+  const done = [], failed = [];
+  for (const n of nameList(names)) {
+    try { await adb.restoreTrash(serial, n); done.push(n); } catch (err) { failed.push(err.message); }
+  }
+  return { done, failed };
+});
+handle('trash:purgePhotos', async (serial, names) => {
+  adbOnly(serial);
+  const done = [], failed = [];
+  for (const n of nameList(names)) {
+    try { await adb.purgeTrash(serial, n); done.push(n); } catch (err) { failed.push(err.message); }
+  }
+  return { done, failed };
+});
+handle('trash:contacts', () => store.contactTrash());
+handle('trash:restoreContacts', async (serial, keys) => {
+  const want = new Set(nameList(keys));
+  const done = [], failed = [];
+  for (const e of store.contactTrash().filter(x => want.has(x.key))) {
+    try {
+      await getLink(serial).request('contacts.add', { name: cleanName(e.name), numbers: cleanNumbers(e.numbers) });
+      done.push(e.key);
+    } catch (err) { failed.push(err.message); }
+  }
+  store.removeContactTrash(done);
+  return { done, failed };
+});
+handle('trash:purgeContacts', (serial, keys) => { store.removeContactTrash(nameList(keys)); return true; });
 
 // Glisser vers l'Explorateur : seules les photos déjà copiées dans le cache peuvent partir.
 ipcMain.on('photos:startDrag', (e, serial, ids) => {

@@ -672,6 +672,9 @@ function updatePhotoBar() {
   $('#photos-select').textContent = photoSel.on ? '✓ Terminer la sélection' : '☑ Sélectionner';
   $('#photos-copy').textContent = `📋 Copier (${n})`;
   $('#photos-copy').disabled = !n;
+  $('#photos-trash').textContent = `🗑 Supprimer (${n})`;
+  $('#photos-trash').disabled = !n;
+  if (!n || !photoSel.on) $('#photos-confirm').hidden = true;
   $('#photos-hint').textContent = photoSel.on
     ? 'Touche les photos à choisir, puis « Copier », ou glisse-les vers un dossier du PC.'
     : 'Photos récentes. Touche une photo pour la voir en grand, ou glisse-la vers un dossier du PC.';
@@ -725,7 +728,167 @@ $('#photos-copy').addEventListener('click', async () => {
   $('#photos-status').textContent = `${r.data.done} photo${r.data.done > 1 ? 's' : ''} copiée${r.data.done > 1 ? 's' : ''}` +
     (r.data.failed ? `, ${r.data.failed} en échec` : '');
 });
-api.onPhotosProgress(({ done, total }) => { $('#photos-status').textContent = `Copie : ${done} / ${total}…`; });
+api.onPhotosProgress(({ done, total, trash }) => {
+  $('#photos-status').textContent = `${trash ? 'Mise à la corbeille' : 'Copie'} : ${done} / ${total}…`;
+});
+
+// Supprimer : les photos choisies vont dans la corbeille du téléphone (dossier Mobil/Corbeille), après confirmation.
+$('#photos-trash').addEventListener('click', () => {
+  const n = photoSel.ids.size;
+  if (!n) return;
+  $('#photos-confirm-text').textContent = `Mettre ${n} photo${n > 1 ? 's' : ''} à la corbeille ?`;
+  $('#photos-confirm').hidden = false;
+  $('#photos-confirm-no').focus();
+});
+$('#photos-confirm-no').addEventListener('click', () => { $('#photos-confirm').hidden = true; });
+$('#photos-confirm-yes').addEventListener('click', async () => {
+  const chosen = photoItems.filter(p => photoSel.ids.has(p.id)).map(p => ({ id: p.id, path: p.path, name: p.name }));
+  $('#photos-confirm').hidden = true;
+  if (!chosen.length) return;
+  $('#photos-trash').disabled = true;
+  const r = await api.photosTrash(state.selected, chosen);
+  if (!r.ok) { $('#photos-status').textContent = ''; toast(r.error, true); updatePhotoBar(); return; }
+  const moved = new Set(r.data.moved);
+  for (const [p, cell] of photoCells()) {
+    if (!moved.has(p.id)) continue;
+    photoSel.ids.delete(p.id);
+    photoSel.ready.delete(p.id);
+    cell.remove();
+  }
+  photoItems = photoItems.filter(p => !moved.has(p.id));
+  updatePhotoBar();
+  $('#photos-status').textContent = `${moved.size} photo${moved.size > 1 ? 's' : ''} dans la corbeille` +
+    (r.data.failed.length ? `, ${r.data.failed.length} en échec` : '') + ' (bouton « 🗑 Corbeille » pour les restaurer)';
+});
+
+// ---------- corbeille : photos (téléphone) et contacts (gardés par Mobil) ----------
+const trash = { tab: 'photos', items: [], sel: new Set(), thumbs: new Map() };
+
+async function openTrash(tab = trash.tab) {
+  const dlg = $('#trash-dialog');
+  if (!dlg.open) dlg.showModal();
+  trash.tab = tab;
+  document.querySelectorAll('[data-trash]').forEach(b => b.classList.toggle('active', b.dataset.trash === tab));
+  trash.sel.clear();
+  $('#trash-confirm').hidden = true;
+  $('#trash-status').textContent = '';
+  const grid = $('#trash-grid');
+  grid.classList.toggle('photos', tab === 'photos');
+  grid.classList.toggle('list', tab === 'contacts');
+  grid.replaceChildren(el('div', { className: 'empty-state', textContent: 'Lecture de la corbeille…' }));
+  const serial = state.selected;
+  if (tab === 'photos') {
+    $('#trash-note').textContent = 'Photos mises à la corbeille depuis Mobil : elles sont dans le dossier Mobil/Corbeille du téléphone.';
+    if (!serial || isDirect(serial)) {
+      trash.items = [];
+      grid.replaceChildren(el('div', { className: 'empty-state', textContent: 'La corbeille des photos demande le téléphone relié par câble ou par Wi‑Fi adb.' }));
+      renderTrashBar();
+      return;
+    }
+    const r = await api.trashPhotos(serial);
+    trash.items = r.ok ? r.data.map(x => ({ key: x.name, label: x.name, sub: x.original ? `De : ${x.original.replace(/^\/(sdcard|storage\/emulated\/0)\//, '')}` : '', date: x.date })) : [];
+    if (!r.ok) toast(r.error, true);
+  } else {
+    $('#trash-note').textContent = 'Contacts supprimés depuis Mobil : une copie est gardée sur ce PC pour pouvoir les remettre.';
+    const r = await api.trashContacts();
+    trash.items = r.ok ? r.data.map(x => ({ key: x.key, label: x.name || (x.numbers || [])[0] || 'Contact', sub: (x.numbers || []).join(' · '), date: x.deletedAt })) : [];
+  }
+  renderTrash();
+}
+
+function renderTrashBar() {
+  const n = trash.sel.size;
+  $('#trash-restore').textContent = `↩ Restaurer (${n})`;
+  $('#trash-purge').textContent = `✕ Supprimer définitivement (${n})`;
+  $('#trash-restore').disabled = !n;
+  $('#trash-purge').disabled = !n;
+  if (!n) $('#trash-confirm').hidden = true;
+}
+
+function renderTrash() {
+  const grid = $('#trash-grid');
+  grid.replaceChildren();
+  if (!trash.items.length) {
+    grid.append(el('div', { className: 'empty-state', textContent: trash.tab === 'photos' ? 'Aucune photo dans la corbeille' : 'Aucun contact dans la corbeille' }));
+  }
+  const serial = state.selected;
+  for (const it of trash.items) {
+    const when = it.date ? ` · supprimé le ${new Date(it.date).toLocaleDateString('fr-FR')}` : '';
+    let node;
+    if (trash.tab === 'photos') {
+      node = el('div', { className: 'photo', title: `${it.label}\n${it.sub}${when}` });
+      const thumb = trash.thumbs.get(it.key);
+      if (thumb) node.append(el('img', { src: thumb, alt: it.label }));
+      else node.append(el('span', { className: 'trash-name', textContent: it.label }));
+    } else {
+      node = el('li', {},
+        el('div', { className: 'avatar', textContent: initials(it.label) }),
+        el('div', { className: 'grow' },
+          el('div', { className: 'title', textContent: it.label }),
+          el('div', { className: 'sub', textContent: it.sub + when })));
+    }
+    node.classList.toggle('selected', trash.sel.has(it.key));
+    node.setAttribute('aria-pressed', String(trash.sel.has(it.key)));
+    pressable(node, `${trash.sel.has(it.key) ? 'Choisi' : 'Choisir'} ${it.label}`, () => {
+      if (trash.sel.has(it.key)) trash.sel.delete(it.key); else trash.sel.add(it.key);
+      node.classList.toggle('selected', trash.sel.has(it.key));
+      node.setAttribute('aria-pressed', String(trash.sel.has(it.key)));
+      node.setAttribute('aria-label', `${trash.sel.has(it.key) ? 'Choisi' : 'Choisir'} ${it.label}`);
+      renderTrashBar();
+    });
+    grid.append(node);
+  }
+  renderTrashBar();
+  // Miniatures des photos de la corbeille, 2 par 2.
+  if (trash.tab === 'photos') {
+    const queue = trash.items.filter(it => !trash.thumbs.has(it.key));
+    const worker = async () => {
+      while (queue.length && $('#trash-dialog').open && trash.tab === 'photos') {
+        const it = queue.shift();
+        const r = await api.trashThumb(serial, it.key);
+        if (!r.ok || !r.data) continue;
+        trash.thumbs.set(it.key, r.data);
+        const cell = [...$('#trash-grid').children].find(c => c.title && c.title.startsWith(it.label + '\n'));
+        if (cell) cell.replaceChildren(el('img', { src: r.data, alt: it.label }));
+      }
+    };
+    worker(); worker();
+  }
+}
+
+async function trashAction(restore) {
+  const keys = [...trash.sel];
+  if (!keys.length) return;
+  $('#trash-confirm').hidden = true;
+  $('#trash-status').textContent = restore ? 'Restauration…' : 'Suppression…';
+  const serial = state.selected;
+  let r;
+  if (trash.tab === 'photos') r = restore ? await api.trashRestorePhotos(serial, keys) : await api.trashPurgePhotos(serial, keys);
+  else r = restore ? await api.trashRestoreContacts(link.serial, keys) : await api.trashPurgeContacts(link.serial, keys);
+  if (!r.ok) { $('#trash-status').textContent = ''; toast(r.error, true); return; }
+  const done = r.data && r.data.done ? r.data.done.length : keys.length;
+  const failed = r.data && r.data.failed ? r.data.failed.length : 0;
+  await openTrash(trash.tab);
+  $('#trash-status').textContent = `${done} élément${done > 1 ? 's' : ''} ${restore ? 'restauré' : 'supprimé'}${done > 1 ? 's' : ''}` + (failed ? `, ${failed} en échec` : '');
+  if (restore && trash.tab === 'photos' && activeTab === 'photos') loadPhotos(true);
+  if (restore && trash.tab === 'contacts') contactsCache.delete(link.serial);
+}
+
+$('#btn-trash').addEventListener('click', () => openTrash('photos'));
+$('#trash-close').addEventListener('click', () => $('#trash-dialog').close());
+document.querySelectorAll('[data-trash]').forEach(b => b.addEventListener('click', () => openTrash(b.dataset.trash)));
+$('#trash-all').addEventListener('click', () => { trash.items.forEach(it => trash.sel.add(it.key)); renderTrash(); });
+$('#trash-none').addEventListener('click', () => { trash.sel.clear(); renderTrash(); });
+$('#trash-restore').addEventListener('click', () => trashAction(true));
+$('#trash-purge').addEventListener('click', () => {
+  const n = trash.sel.size;
+  if (!n) return;
+  $('#trash-confirm-text').textContent = `Supprimer définitivement ${n} élément${n > 1 ? 's' : ''} ? Ce n'est pas réversible.`;
+  $('#trash-confirm').hidden = false;
+  $('#trash-confirm-no').focus();
+});
+$('#trash-confirm-no').addEventListener('click', () => { $('#trash-confirm').hidden = true; });
+$('#trash-confirm-yes').addEventListener('click', () => trashAction(false));
 
 // Glisser : la sélection si la photo en fait partie, sinon la photo seule.
 function photoDragStart(e, p, cell) {

@@ -180,6 +180,117 @@ function normRemote(dir) {
   return p;
 }
 
+const TRASH_DIR = '/sdcard/Mobil/Corbeille';
+const TRASH_INDEX = `${TRASH_DIR}/.mobil-index.json`;
+
+/** Chemin de photo autorisé : un fichier du stockage interne, hors de la corbeille de Mobil. */
+function trashablePath(p) {
+  const s = String(p || '');
+  if (!/^\/(sdcard|storage\/emulated\/0)\/.+/.test(s) || s.includes('/../') || s.endsWith('/..') || /[\0\n\r]/.test(s)) {
+    throw new Error('Photo non autorisée');
+  }
+  const n = path.posix.normalize(s);
+  if (n !== s || n.startsWith(TRASH_DIR + '/') || n.startsWith('/storage/emulated/0/Mobil/Corbeille/')) throw new Error('Photo non autorisée');
+  return n;
+}
+
+/** Nom d'un fichier de la corbeille (pas de dossier, pas de fichier caché). */
+function trashName(name) {
+  const n = String(name || '');
+  if (!n || n !== path.posix.basename(n) || n.startsWith('.') || /[\0\n\r/]/.test(n)) throw new Error('Élément de corbeille inconnu');
+  return n;
+}
+
+const isFile = async (serial, p) => /OUI/.test(await run(['shell', `[ -f ${shQuote(p)} ] && [ ! -L ${shQuote(p)} ] && echo OUI || echo NON`], { serial }));
+const exists = async (serial, p) => /OUI/.test(await run(['shell', `[ -e ${shQuote(p)} ] && echo OUI || echo NON`], { serial }));
+const rescan = (serial, f) => run(['shell', `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d ${shQuote('file://' + f)}`], { serial }).catch(() => {});
+
+/** Index de la corbeille sur le téléphone : { nom: { original, date } }. */
+async function readTrashIndex(serial) {
+  try {
+    const out = await run(['shell', `[ -f ${shQuote(TRASH_INDEX)} ] && cat ${shQuote(TRASH_INDEX)} || true`], { serial });
+    const data = JSON.parse(out || '{}');
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  } catch { return {}; }
+}
+
+async function writeTrashIndex(serial, index) {
+  const tmp = path.join(require('os').tmpdir(), `mobil-corbeille-${process.pid}-${Date.now()}.json`);
+  fs.writeFileSync(tmp, JSON.stringify(index));
+  try { await run(['push', tmp, TRASH_INDEX], { serial }); } finally { fs.rmSync(tmp, { force: true }); }
+}
+
+/** Met une photo dans la corbeille de Mobil (dossier Mobil/Corbeille du téléphone) : rien n'est effacé. */
+async function trashPhoto(serial, remotePath) {
+  const src = trashablePath(remotePath);
+  const name = path.posix.basename(src);
+  if (!(await isFile(serial, src))) throw new Error(`Photo introuvable sur le téléphone : ${name}`);
+  await run(['shell', `mkdir -p ${shQuote(TRASH_DIR)}`], { serial });
+  const taken = new Set(parseLs(await run(['shell', `ls -1pa ${shQuote(TRASH_DIR)}`], { serial })).map(e => e.name));
+  const { uniqueName } = require('./photos');
+  const inTrash = uniqueName(name, n => taken.has(n));
+  const dest = `${TRASH_DIR}/${inTrash}`;
+  await run(['shell', `mv -n ${shQuote(src)} ${shQuote(dest)}`], { serial });
+  if (!(await isFile(serial, dest)) || (await exists(serial, src))) throw new Error(`Impossible de déplacer ${name}`);
+  const index = await readTrashIndex(serial);
+  index[inTrash] = { original: src, date: Date.now() };
+  await writeTrashIndex(serial, index);
+  await rescan(serial, src);
+  await rescan(serial, dest);
+  return dest;
+}
+
+/** Contenu de la corbeille : [{ name, original, date }], le plus récent d'abord. */
+async function listTrash(serial) {
+  const out = await run(['shell', `[ -d ${shQuote(TRASH_DIR)} ] && ls -1p ${shQuote(TRASH_DIR)} || true`], { serial }).catch(() => '');
+  const index = await readTrashIndex(serial);
+  return parseLs(out).filter(e => !e.dir && !e.name.startsWith('.'))
+    .map(e => ({ name: e.name, original: (index[e.name] || {}).original || null, date: (index[e.name] || {}).date || 0 }))
+    .sort((a, b) => b.date - a.date || a.name.localeCompare(b.name));
+}
+
+/** Remet une photo à sa place d'origine (« (2) » si le nom est pris), sinon dans Pictures/Mobil. */
+async function restoreTrash(serial, name) {
+  const n = trashName(name);
+  const src = `${TRASH_DIR}/${n}`;
+  if (!(await isFile(serial, src))) throw new Error(`Introuvable dans la corbeille : ${n}`);
+  const index = await readTrashIndex(serial);
+  let original = '/sdcard/Pictures/Mobil/' + n;
+  try { if (index[n] && index[n].original) original = trashablePath(index[n].original); } catch { /* chemin refusé : dossier par défaut */ }
+  const dir = path.posix.dirname(original);
+  await run(['shell', `mkdir -p ${shQuote(dir)}`], { serial });
+  const taken = new Set(parseLs(await run(['shell', `ls -1pa ${shQuote(dir)}`], { serial })).map(e => e.name));
+  const { uniqueName } = require('./photos');
+  const dest = `${dir}/${uniqueName(path.posix.basename(original), x => taken.has(x))}`;
+  await run(['shell', `mv -n ${shQuote(src)} ${shQuote(dest)}`], { serial });
+  if (!(await isFile(serial, dest)) || (await exists(serial, src))) throw new Error(`Impossible de restaurer ${n}`);
+  delete index[n];
+  await writeTrashIndex(serial, index);
+  await rescan(serial, src);
+  await rescan(serial, dest);
+  return dest;
+}
+
+/** Efface pour de bon un fichier de la corbeille de Mobil, et seulement de là. */
+async function purgeTrash(serial, name) {
+  const n = trashName(name);
+  const f = `${TRASH_DIR}/${n}`;
+  if (!(await isFile(serial, f))) throw new Error(`Introuvable dans la corbeille : ${n}`);
+  await run(['shell', `rm -f ${shQuote(f)}`], { serial });
+  if (await exists(serial, f)) throw new Error(`Impossible de supprimer ${n}`);
+  const index = await readTrashIndex(serial);
+  delete index[n];
+  await writeTrashIndex(serial, index);
+  await rescan(serial, f);
+  return true;
+}
+
+/** Copie un fichier de la corbeille sur le PC (pour sa miniature). */
+async function pullTrash(serial, name, localDir) {
+  const n = trashName(name);
+  await run(['pull', `${TRASH_DIR}/${n}`, localDir], { serial, timeout: 120000 });
+  return path.join(localDir, n);
+}
 async function listFiles(serial, dir) {
   const d = normRemote(dir);
   return { dir: d, entries: parseLs(await run(['shell', `ls -1p ${shQuote(d)}`], { serial })) };
@@ -276,7 +387,7 @@ async function key(serial, name) {
 
 module.exports = {
   setAdbPath, getAdbPath, run, listDevices, mdnsServices, qrPairingText, parseMdns, deviceInfo, switchToWifi, connect, pair, disconnect,
-  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, contacts, scroll,
+  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, contacts, trashPhoto, TRASH_DIR, listTrash, restoreTrash, purgeTrash, pullTrash, scroll,
   // exportés pour les tests
-  parseDevices, parseWmSize, parseContacts, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
+  parseDevices, parseWmSize, parseContacts, trashablePath, trashName, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
 };

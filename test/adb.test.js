@@ -102,3 +102,13 @@ test('photos : noms sûrs et sans écrasement', () => {
   assert.equal(uniqueName('IMG.jpg', n => taken.has(n)), 'IMG (3).jpg');
   assert.equal(uniqueName('new.jpg', n => taken.has(n)), 'new.jpg');
 });
+
+test('corbeille : chemins de photos et noms de fichiers vérifiés', () => {
+  assert.equal(a.trashablePath('/sdcard/DCIM/Camera/IMG_1.jpg'), '/sdcard/DCIM/Camera/IMG_1.jpg');
+  assert.equal(a.trashablePath('/storage/emulated/0/Pictures/x.jpg'), '/storage/emulated/0/Pictures/x.jpg');
+  for (const bad of ['/system/x.jpg', '/sdcard/../data/x', '/sdcard/Mobil/Corbeille/x.jpg', 'sdcard/x.jpg', '/sdcard/a\nb']) {
+    assert.throws(() => a.trashablePath(bad), bad);
+  }
+  assert.equal(a.trashName('IMG (2).jpg'), 'IMG (2).jpg');
+  for (const bad of ['../x.jpg', 'a/b.jpg', '.mobil-index.json', '']) assert.throws(() => a.trashName(bad), bad);
+});

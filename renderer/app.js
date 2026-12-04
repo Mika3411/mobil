@@ -346,6 +346,7 @@ $('#screen-ok').addEventListener('click', () => screenDlg.close());
   ['#contacts-list', 'des contacts'],
   ['#book-list', 'du carnet de contacts'],
   ['#ce-numbers', 'des numéros'],
+  ['#trash-grid', 'de la corbeille'],
 ].forEach(([sel, label]) => window.mobilPager.attach($(sel), label));
 
 // ---------- accessibilité : taille des boutons et clic au survol ----------
