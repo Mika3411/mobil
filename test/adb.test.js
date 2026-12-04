@@ -89,7 +89,7 @@ test('parseAppList : libellés avec espaces, apps système et installées, tri',
 
 test('Mirror.buildArgs : une app seule sur un écran virtuel, paquet vérifié', () => {
   const args = new Mirror().buildArgs('X', { app: 'com.sec.android.app.clockpackage' }, 'Horloge');
-  assert.deepEqual(args.slice(-3), ['--new-display', '--start-app=com.sec.android.app.clockpackage', '--no-vd-destroy-content']);
+  assert.deepEqual(args.slice(-4), ['--new-display', '--start-app=com.sec.android.app.clockpackage', '--no-vd-destroy-content', '--display-ime-policy=local']);
   assert.throws(() => new Mirror().buildArgs('X', { app: 'com.x;rm -rf' }, 'T'));
 });
 
@@ -127,4 +127,19 @@ test('parseRotation : rotation réellement affichée', () => {
   assert.equal(a.parseRotation('mCurrentRotation=ROTATION_0'), 0);
   assert.equal(a.parseRotation('mCurrentRotation=3'), 3);
   assert.equal(a.parseRotation('rien'), null);
+});
+
+test('écrire : découpage du texte et échappement pour « input text »', () => {
+  const { splitText, inputTextArg, asciiFallback, typeText } = require('../src/typing');
+  assert.deepEqual(splitText('Bonjour été\nOK'), [
+    { type: 'ascii', value: 'Bonjour ' }, { type: 'unicode', value: 'é' }, { type: 'ascii', value: 't' },
+    { type: 'unicode', value: 'é' }, { type: 'enter', value: '' }, { type: 'ascii', value: 'OK' },
+  ]);
+  assert.equal(inputTextArg("l'heure & 50%"), "'l'\\''heure%s&%s50\\%'");
+  assert.equal(asciiFallback('Noël, œuf… « ça »'), 'Noel, oeuf... " ca "');
+  const calls = [];
+  return typeText(async a => { calls.push(a[1]); }, 'X', 42, 'a b\né', null).then(r => {
+    assert.deepEqual(calls, ["input -d 42 text 'a%sb'", 'input -d 42 keyevent KEYCODE_ENTER', "input -d 42 text 'e'"]);
+    assert.equal(r.degraded, true);
+  });
 });

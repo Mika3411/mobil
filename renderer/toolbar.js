@@ -44,4 +44,14 @@ document.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', a
 }));
 
 // Taille des boutons (Accessibilité) : la fenêtre de la barre suit la largeur choisie.
-window.mobilUi.onChange(big => window.mobilBar.size(big ? 92 : 64, big ? 12 * 72 + 16 : 12 * 52 + 16));
+// Fenêtre d'une app seule (écran virtuel) : pas de veille, de rotation, de capture ni d'applis récentes ;
+// « Accueil » revient au début de l'app.
+if (window.mobilBar.serial.includes('#')) {
+  for (const a of ['power', 'rotate', 'shot', 'recents']) { const b = document.querySelector(`[data-a="${a}"]`); if (b) b.remove(); }
+  const home = document.querySelector('[data-a="home"]');
+  if (home) { home.dataset.tip = "Revenir au début de l'app"; home.setAttribute('aria-label', home.dataset.tip); }
+  const close = document.querySelector('[data-a="close"]');
+  if (close) { close.dataset.tip = "Fermer l'app"; close.setAttribute('aria-label', close.dataset.tip); }
+}
+const nButtons = document.querySelectorAll('[data-a]').length;
+window.mobilUi.onChange(big => window.mobilBar.size(big ? 92 : 64, nButtons * (big ? 72 : 52) + 16));

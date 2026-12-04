@@ -1,7 +1,7 @@
 {
   "name": "mobil",
   "productName": "Mobil",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Utiliser son smartphone Android depuis son PC Windows ou son Mac",
   "main": "main.js",
   "license": "MIT",
@@ -24,6 +24,7 @@
       "main.js",
       "preload.js",
       "toolbar-preload.js",
+      "writer-preload.js",
       "src/**",
       "renderer/**"
     ],

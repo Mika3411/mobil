@@ -540,3 +540,6 @@ img.app-ico { object-fit: contain; background: transparent; }
 .ph-check.warn { color: var(--warn); }
 .ph-nav { display: flex; justify-content: space-between; gap: 14px; }
 .ph-nav button { min-height: 72px; min-width: 240px; font-size: 21px; }
+
+.app-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+

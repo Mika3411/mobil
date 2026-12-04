@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('mobil', {
   appsList: (s, force) => call('apps:list', s, !!force),
   appOpen: (s, pkg, label) => call('apps:open', s, pkg, label),
   appClose: (s, pkg) => call('apps:close', s, pkg),
+  appWrite: (s, pkg) => call('apps:write', s, pkg),
+  mirrorWrite: s => call('mirror:write', s),
   appsRunning: s => call('apps:running', s),
   appShortcut: (s, pkg, label, iconPng) => call('apps:shortcut', s, pkg, label, iconPng),
   appShortcuts: () => call('apps:shortcuts'),

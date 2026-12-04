@@ -409,11 +409,11 @@ function scrollSwipe(size, dir) {
   return dir === 'down' ? [x, bottom, x, top] : [x, top, x, bottom];
 }
 
-async function scroll(serial, dir) {
+async function scroll(serial, dir, displayId = 0) {
   let size = null;
   try { size = await screenSize(serial); } catch { /* taille inconnue */ }
   const [x1, y1, x2, y2] = scrollSwipe(size, dir);
-  await run(['shell', 'input', 'swipe', String(x1), String(y1), String(x2), String(y2), '250'], { serial });
+  await run(['shell', 'input', ...displayArgs(displayId), 'swipe', String(x1), String(y1), String(x2), String(y2), '250'], { serial });
 }
 
 /**
@@ -445,15 +445,27 @@ async function contacts(serial) {
     '--projection', 'contact_id:display_name:data1:starred'], { serial, timeout: 30000 });
   return parseContacts(out);
 }
-async function key(serial, name) {
+// « input -d N » vise un écran précis (écran virtuel d'une app seule) ; 0 = écran du téléphone.
+function displayArgs(id) { return Number.isInteger(id) && id > 0 ? ['-d', String(id)] : []; }
+
+async function key(serial, name, displayId = 0) {
   const code = KEYS[name];
   if (!code) throw new Error('Touche inconnue');
-  await run(['shell', 'input', 'keyevent', code], { serial });
+  await run(['shell', 'input', ...displayArgs(displayId), 'keyevent', code], { serial });
+}
+
+/** Relance une app au premier plan de son écran virtuel (le bouton Accueil d'une fenêtre d'app seule). */
+async function relaunchApp(serial, pkg, displayId) {
+  if (!/^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$/.test(String(pkg))) throw new Error('Application inconnue');
+  const out = await run(['shell', `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER ${pkg}`], { serial });
+  const comp = String(out).trim().split(/\r?\n/).pop().trim();
+  if (!/^[\w.]+\/[\w.$]+$/.test(comp)) throw new Error('Application introuvable');
+  await run(['shell', 'am', 'start', '--display', String(displayId), '-n', comp], { serial });
 }
 
 module.exports = {
   setAdbPath, getAdbPath, run, listDevices, mdnsServices, qrPairingText, parseMdns, deviceInfo, switchToWifi, connect, pair, disconnect,
-  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, currentRotation, contacts, trashPhoto, TRASH_DIR, listTrash, restoreTrash, purgeTrash, pullTrash, uninstallApp, scroll,
+  sendFile, listFiles, pullFile, screenshot, key, relaunchApp, screenSize, rotate, currentRotation, contacts, trashPhoto, TRASH_DIR, listTrash, restoreTrash, purgeTrash, pullTrash, uninstallApp, scroll,
   // exportés pour les tests
   parseDevices, parseWmSize, parseContacts, parseRotation, trashablePath, trashName, parsePmList, uninstallRefusal, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
 };

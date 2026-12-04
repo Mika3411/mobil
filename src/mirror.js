@@ -8,6 +8,7 @@ class Mirror extends EventEmitter {
     this.scrcpyPath = 'scrcpy';
     this.adbPath = 'adb';
     this.sessions = new Map(); // clé -> process (clé = serial pour l'écran, serial#paquet pour une app)
+    this.displays = new Map(); // clé -> numéro d'écran virtuel
   }
 
   buildArgs(serial, opts = {}, title = 'Mobil') {
@@ -25,7 +26,8 @@ class Mirror extends EventEmitter {
     // Une seule app sur un écran virtuel : l'écran du téléphone reste libre.
     if (opts.app) {
       if (!/^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$/.test(opts.app)) throw new Error('Application inconnue');
-      args.push('--new-display', `--start-app=${opts.app}`, '--no-vd-destroy-content');
+      // « local » : le clavier Android s'affiche dans la fenêtre de l'app (sinon il n'apparaît nulle part).
+      args.push('--new-display', `--start-app=${opts.app}`, '--no-vd-destroy-content', '--display-ime-policy=local');
     }
     for (const [k, flag] of [['windowX', '--window-x'], ['windowY', '--window-y'], ['windowHeight', '--window-height']]) {
       if (Number.isFinite(opts[k])) args.push(flag, String(Math.round(opts[k])));
@@ -41,7 +43,9 @@ class Mirror extends EventEmitter {
       windowsHide: true,
     });
     let errText = '';
-    proc.stderr.on('data', d => { errText = (errText + d.toString()).slice(-2000); });
+    proc.stderr.on('data', d => { errText = (errText + d.toString()).slice(-2000); this.noteDisplay(key, d.toString()); });
+    // scrcpy écrit aussi ses informations sur la sortie standard : on la lit (sinon le tampon finirait par bloquer).
+    if (proc.stdout) proc.stdout.on('data', d => this.noteDisplay(key, d.toString()));
     const app = (opts && opts.app) || null;
     proc.on('error', err => {
       if (this.sessions.get(key) !== proc) return;
@@ -52,6 +56,7 @@ class Mirror extends EventEmitter {
     proc.on('exit', code => {
       if (this.sessions.get(key) !== proc) return;
       this.sessions.delete(key);
+      this.displays.delete(key);
       const lastErr = errText.split(/\r?\n/).filter(l => /ERROR/.test(l)).pop();
       this.emit('stopped', { serial, key, app, error: code ? (lastErr || `scrcpy s'est arrêté (code ${code})`) : null });
     });
@@ -70,6 +75,14 @@ class Mirror extends EventEmitter {
   }
 
   running() { return [...this.sessions.keys()]; }
+
+  /** Numéro de l'écran Android affiché par une session : 0 pour l'écran du téléphone, sinon l'écran virtuel. */
+  displayId(key) { return this.displays.get(key) ?? 0; }
+
+  noteDisplay(key, text) {
+    const m = /New display:.*\(id=(\d+)\)/.exec(text);
+    if (m) this.displays.set(key, Number(m[1]));
+  }
 
   pid(serial) { const p = this.sessions.get(serial); return p ? p.pid : 0; }
 }

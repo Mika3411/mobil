@@ -419,8 +419,8 @@ handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); 
 // ---------- barre de boutons à côté de l'écran du téléphone ----------
 // Taille de la barre : grands boutons par défaut, la barre envoie la taille choisie dans « Accessibilité ».
 let TOOLBAR_W = 92;
-let TOOLBAR_H_MAX = 12 * 72 + 16; // 12 gros boutons de 64 px
-const toolbarHeight = () => Math.min(TOOLBAR_H_MAX, screen.getPrimaryDisplay().workArea.height - 40);
+let TOOLBAR_H_MAX = 13 * 72 + 16; // 13 gros boutons de 64 px (barre de l'écran complet)
+const toolbarHeight = () => screen.getPrimaryDisplay().workArea.height - 40;
 const HINT_W = 250; // place prise à droite par la bulle d'aide au survol
 const toolbars = new Map(); // serial -> BrowserWindow
 const followers = new Map(); // serial -> suivi de la fenêtre scrcpy
@@ -472,12 +472,14 @@ function openToolbar(serial, x, y) {
  * 2. sinon à l'extérieur à droite, 3. à l'extérieur à gauche, 4. dans la fenêtre contre le bord droit.
  * Toujours entièrement visible sur l'écran qui contient la fenêtre (barre des tâches comprise en plein écran).
  */
-function toolbarPlace(d, ratio, landscape = false) {
+const toolbarHeights = new WeakMap(); // fenêtre de barre -> hauteur voulue
+
+function toolbarPlace(d, ratio, landscape = false, wantH = TOOLBAR_H_MAX) {
   const disp = screen.getDisplayMatching({ x: Math.round(d.x), y: Math.round(d.y), width: Math.max(1, Math.round(d.width)), height: Math.max(1, Math.round(d.height)) });
   const full = d.width >= disp.bounds.width - 2 && d.height >= disp.bounds.height - 2;
   const area = full ? disp.bounds : disp.workArea;
   const W = TOOLBAR_W, gap = 8;
-  const height = Math.min(TOOLBAR_H_MAX, area.height - 16);
+  const height = Math.min(wantH, area.height - 16);
   const right = area.x + area.width, bottom = area.y + area.height;
   const imgH = Math.max(0, d.height - (full ? 0 : 32));
   // Téléphone tourné en paysage : l'image est plus large que haute.
@@ -504,7 +506,8 @@ function attachToolbar(serial, t) {
     if (t.isDestroyed()) return;
     if (r.minimized || r.width <= 0) { t.hide(); return; }
     const d = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r;
-    const p = toolbarPlace(d, mirrorRatio.get(serial) || 0.46, mirrorLandscape.get(serial) === true);
+    const isApp = String(serial).includes('#');
+    const p = toolbarPlace(d, mirrorRatio.get(String(serial).split('#')[0]) || 0.46, !isApp && mirrorLandscape.get(serial) === true, toolbarHeights.get(t) || TOOLBAR_H_MAX);
     t.setBounds({ x: p.x, y: p.y, width: t.getBounds().width, height: p.height });
     // Au-dessus même d'une fenêtre scrcpy en plein écran.
     if (r.foreground) t.setAlwaysOnTop(true, 'screen-saver'); else t.setAlwaysOnTop(false);
@@ -523,7 +526,7 @@ function closeToolbar(serial) {
   if (t && !t.isDestroyed()) t.close();
 }
 
-mirror.on('stopped', e => { if (!e.app) closeToolbar(e.serial); });
+mirror.on('stopped', e => closeToolbar(e.key || e.serial));
 
 // La bulle d'aide s'affiche à droite de la barre : on élargit la fenêtre le temps du survol.
 ipcMain.on('toolbar:hint', (e, on) => {
@@ -531,7 +534,7 @@ ipcMain.on('toolbar:hint', (e, on) => {
   if (!t || t.isDestroyed() || ![...toolbars.values()].includes(t)) return;
   const b = t.getBounds();
   const width = on ? TOOLBAR_W + HINT_W : TOOLBAR_W;
-  if (b.width !== width) t.setBounds({ x: b.x, y: b.y, width, height: toolbarHeight() });
+  if (b.width !== width) t.setBounds({ x: b.x, y: b.y, width, height: b.height });
 });
 
 ipcMain.on('toolbar:size', (e, width, height) => {
@@ -539,11 +542,12 @@ ipcMain.on('toolbar:size', (e, width, height) => {
   if (!t || t.isDestroyed() || ![...toolbars.values()].includes(t)) return;
   if (!(width >= 48 && width <= 200 && height >= 200 && height <= 2000)) return;
   TOOLBAR_W = Math.round(width);
-  TOOLBAR_H_MAX = Math.round(height);
+  // Hauteur propre à chaque barre : celle d'une app seule a moins de boutons.
+  toolbarHeights.set(t, Math.round(height));
   for (const b of toolbars.values()) {
     if (b.isDestroyed()) continue;
     const r = b.getBounds();
-    b.setBounds({ x: r.x, y: r.y, width: TOOLBAR_W, height: toolbarHeight() });
+    b.setBounds({ x: r.x, y: r.y, width: TOOLBAR_W, height: Math.min(toolbarHeights.get(b) || TOOLBAR_H_MAX, toolbarHeight()) });
   }
 });
 
@@ -561,10 +565,23 @@ handle('mirror:start', async (serial, opts, title) => {
 });
 
 // Boutons de la barre : mêmes actions que les raccourcis de la fenêtre principale.
-const TOOLBAR_ACTIONS = new Set(['back', 'home', 'recents', 'voldown', 'volup', 'power', 'ring', 'stopRing', 'shot', 'rotate', 'scrollUp', 'scrollDown', 'close']);
-handle('toolbar:action', async (serial, action) => {
-  if (!TOOLBAR_ACTIONS.has(action) || !mirror.running().includes(serial)) throw new Error('Action impossible');
-  if (action === 'close') return mirror.stop(serial);
+// Chaque fenêtre a sa barre : « key » vaut le numéro du téléphone (écran complet) ou « numéro#paquet » (app seule,
+// sur son écran virtuel : les touches, le défilement et « Accueil » visent alors cet écran).
+const TOOLBAR_ACTIONS = new Set(['back', 'home', 'recents', 'voldown', 'volup', 'power', 'ring', 'stopRing', 'shot', 'rotate', 'scrollUp', 'scrollDown', 'close', 'write']);
+handle('toolbar:action', async (key, action) => {
+  if (!TOOLBAR_ACTIONS.has(action) || !mirror.running().includes(key)) throw new Error('Action impossible');
+  if (action === 'close') return mirror.stop(key);
+  if (action === 'write') return openWriter(key);
+  const [serial, appPkg] = String(key).split('#');
+  if (appPkg) {
+    const did = mirror.displayId(key);
+    if (!did) throw new Error("L'écran de l'app n'est pas encore prêt");
+    if (action === 'scrollUp') return adb.scroll(serial, 'up', did);
+    if (action === 'scrollDown') return adb.scroll(serial, 'down', did);
+    if (action === 'home') return adb.relaunchApp(serial, appPkg, did);
+    if (['back', 'voldown', 'volup', 'recents'].includes(action)) return adb.key(serial, action === 'recents' ? 'back' : action, did);
+    if (action === 'rotate' || action === 'shot' || action === 'power') throw new Error('Pas disponible dans la fenêtre d\'une app seule');
+  }
   if (action === 'rotate') {
     const r = await adb.rotate(serial);
     mirrorLandscape.set(serial, r === 'paysage');
@@ -590,6 +607,52 @@ handle('toolbar:action', async (serial, action) => {
   }
   return adb.key(serial, action);
 });
+// ---------- « ✍ Écrire » : une vraie zone de texte du PC, collée ensuite dans le champ actif du téléphone ----------
+const { typeText } = require('./src/typing');
+const writers = new Map(); // key -> BrowserWindow
+function openWriter(key) {
+  const old = writers.get(key);
+  if (old && !old.isDestroyed()) { old.show(); old.focus(); return true; }
+  const area = screen.getPrimaryDisplay().workArea;
+  const w = new BrowserWindow({
+    width: 720, height: 380, x: area.x + Math.round((area.width - 720) / 2), y: area.y + area.height - 420,
+    title: 'Écrire au téléphone', alwaysOnTop: true, minimizable: false, maximizable: false, fullscreenable: false,
+    backgroundColor: '#171a21', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'writer-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  w.loadFile(path.join(__dirname, 'renderer', 'writer.html'));
+  w.on('closed', () => { if (writers.get(key) === w) writers.delete(key); });
+  writers.set(key, w);
+  return true;
+}
+const writerKey = sender => { for (const [k, w] of writers) if (!w.isDestroyed() && w.webContents === sender) return k; return null; };
+ipcMain.handle('writer:send', async (e, text) => {
+  try {
+    const key = writerKey(e.sender);
+    if (!key || !mirror.running().includes(key)) throw new Error("La fenêtre du téléphone n'est plus ouverte");
+    const t = String(text).slice(0, 5000);
+    if (!t) throw new Error('Rien à envoyer');
+    const serial = key.split('#')[0];
+    // Les accents et emojis passent par le presse-papiers du téléphone (Mobil Compagnon), s'il le permet.
+    const link = links.get(serial);
+    const setClipboard = link && link.connected ? v => link.request('clipboard.set', { text: v }) : null;
+    const r = await typeText((args, o) => adb.run(args, o), serial, mirror.displayId(key), t, setClipboard);
+    return { ok: true, degraded: r.degraded };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('writer:key', async (e, name) => {
+  try {
+    const key = writerKey(e.sender);
+    if (!key || !mirror.running().includes(key)) throw new Error("La fenêtre du téléphone n'est plus ouverte");
+    const code = { enter: 'KEYCODE_ENTER', del: 'KEYCODE_DEL' }[name];
+    if (!code) throw new Error('Touche inconnue');
+    const did = mirror.displayId(key);
+    await adb.run(['shell', 'input', ...(did > 0 ? ['-d', String(did)] : []), 'keyevent', code], { serial: key.split('#')[0] });
+    return { ok: true };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+mirror.on('stopped', e => { const w = writers.get(e.key || e.serial); if (w && !w.isDestroyed()) w.close(); });
+
 handle('mirror:stop', serial => mirror.stop(serial));
 handle('mirror:running', () => mirror.running().filter(k => !k.includes('#')));
 
@@ -603,9 +666,22 @@ handle('apps:open', (serial, pkg, label) => {
   const known = (appsCache.get(serial) || []).find(a => a.pkg === pkg);
   if (!known) throw new Error('Application inconnue');
   const opts = { app: pkg, maxSize: 1600, stayAwake: false };
-  return mirror.start(serial, opts, String(label || known.label).slice(0, 80), `${serial}#${pkg}`);
+  const key = `${serial}#${pkg}`;
+  const started = mirror.start(serial, opts, String(label || known.label).slice(0, 80), key);
+  // La barre de boutons de cette fenêtre ; elle se colle à la fenêtre dès que scrcpy l'a ouverte.
+  if (started) { const a = screen.getPrimaryDisplay().workArea; openToolbar(key, a.x + a.width - TOOLBAR_W - 20, a.y + 40); }
+  return started;
 });
 handle('apps:close', (serial, pkg) => mirror.stop(`${serial}#${pkg}`));
+handle('apps:write', (serial, pkg) => {
+  const key = `${serial}#${pkg}`;
+  if (!mirror.running().includes(key)) throw new Error("L'app n'est pas ouverte");
+  return openWriter(key);
+});
+handle('mirror:write', serial => {
+  if (!mirror.running().includes(serial)) throw new Error("L'écran du téléphone n'est pas affiché");
+  return openWriter(serial);
+});
 handle('apps:running', serial => mirror.running()
   .filter(k => k.startsWith(`${serial}#`)).map(k => k.slice(serial.length + 1)));
 
@@ -802,7 +878,10 @@ async function openAppFromShortcut(pkg) {
         const known = appsCache.get(d.serial).find(a => a.pkg === pkg);
         if (!known) continue;
         const key = `${d.serial}#${pkg}`;
-        if (!mirror.running().includes(key)) mirror.start(d.serial, { app: pkg, maxSize: 1600 }, known.label, key);
+        if (!mirror.running().includes(key) && mirror.start(d.serial, { app: pkg, maxSize: 1600 }, known.label, key)) {
+          const a = screen.getPrimaryDisplay().workArea;
+          openToolbar(key, a.x + a.width - TOOLBAR_W - 20, a.y + 40);
+        }
         return;
       }
     } catch { /* téléphone pas encore prêt */ }

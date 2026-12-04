@@ -424,7 +424,10 @@ function renderApps() {
       const close = el('button', { type: 'button', className: 'app-close', textContent: '✕ Fermer' });
       close.setAttribute('aria-label', `Fermer ${a.label}`);
       close.addEventListener('click', () => api.appClose(state.selected, a.pkg));
-      tile.append(close);
+      const write = el('button', { type: 'button', className: 'app-close', textContent: '✍ Écrire' });
+      write.setAttribute('aria-label', `Écrire dans ${a.label}`);
+      write.addEventListener('click', async () => { const r = await api.appWrite(state.selected, a.pkg); if (!r.ok) toast(r.error, true); });
+      tile.append(el('div', { className: 'app-actions' }, write, close));
     }
     grid.append(tile);
   }
