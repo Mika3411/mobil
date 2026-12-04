@@ -352,11 +352,50 @@ async function screenSize(serial) {
 }
 
 /** Bascule le téléphone entre portrait et paysage (coupe la rotation automatique). */
+/** « mCurrentRotation=ROTATION_90 » (dumpsys window displays) -> 0, 1, 2 ou 3 ; null si introuvable. */
+function parseRotation(out) {
+  const m = /mCurrentRotation=(?:ROTATION_)?(\d+)/.exec(String(out));
+  if (!m) return null;
+  const v = Number(m[1]);
+  return v >= 4 ? Math.round(v / 90) % 4 : v;
+}
+
+async function currentRotation(serial) {
+  return parseRotation(await run(['shell', 'dumpsys window displays'], { serial }).catch(() => ''));
+}
+
+const autoRotateBefore = new Map(); // serial -> rotation automatique active avant le premier appui
+
+/**
+ * Bascule portrait / paysage selon la rotation réellement affichée (et non le dernier réglage),
+ * puis vérifie que l'écran a tourné : une app verrouillée (accueil Samsung, certains jeux) refuse.
+ * En revenant en portrait, la rotation automatique est remise si elle était active au départ.
+ */
 async function rotate(serial) {
-  const cur = (await run(['shell', 'settings', 'get', 'system', 'user_rotation'], { serial })).trim();
-  const next = cur === '1' || cur === '3' ? 0 : 1;
-  await run(['shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0'], { serial });
-  await run(['shell', 'settings', 'put', 'system', 'user_rotation', String(next)], { serial });
+  const cur = await currentRotation(serial);
+  if (!autoRotateBefore.has(serial)) {
+    const auto = (await run(['shell', 'settings', 'get', 'system', 'accelerometer_rotation'], { serial }).catch(() => '')).trim();
+    autoRotateBefore.set(serial, auto === '1');
+  }
+  const next = cur === 1 || cur === 3 ? 0 : 1;
+  const viaCmd = await run(['shell', `cmd window user-rotation lock ${next}`], { serial }).then(() => true, () => false);
+  if (!viaCmd) {
+    await run(['shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0'], { serial });
+    await run(['shell', 'settings', 'put', 'system', 'user_rotation', String(next)], { serial });
+  }
+  let now = cur;
+  for (let i = 0; i < 6 && now === cur; i++) {
+    await sleep(250);
+    now = await currentRotation(serial);
+  }
+  if (next === 0 && autoRotateBefore.get(serial)) {
+    await run(['shell', 'cmd window user-rotation free'], { serial }).catch(() =>
+      run(['shell', 'settings', 'put', 'system', 'accelerometer_rotation', '1'], { serial }));
+    autoRotateBefore.delete(serial);
+  }
+  if (cur !== null && now === cur) {
+    throw new Error(`Cette application reste en ${cur === 1 || cur === 3 ? 'paysage' : 'portrait'}`);
+  }
   return next === 1 ? 'paysage' : 'portrait';
 }
 
@@ -414,7 +453,7 @@ async function key(serial, name) {
 
 module.exports = {
   setAdbPath, getAdbPath, run, listDevices, mdnsServices, qrPairingText, parseMdns, deviceInfo, switchToWifi, connect, pair, disconnect,
-  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, contacts, trashPhoto, TRASH_DIR, listTrash, restoreTrash, purgeTrash, pullTrash, uninstallApp, scroll,
+  sendFile, listFiles, pullFile, screenshot, key, screenSize, rotate, currentRotation, contacts, trashPhoto, TRASH_DIR, listTrash, restoreTrash, purgeTrash, pullTrash, uninstallApp, scroll,
   // exportés pour les tests
-  parseDevices, parseWmSize, parseContacts, trashablePath, trashName, parsePmList, uninstallRefusal, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
+  parseDevices, parseWmSize, parseContacts, parseRotation, trashablePath, trashName, parsePmList, uninstallRefusal, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
 };

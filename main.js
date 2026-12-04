@@ -427,6 +427,7 @@ const followers = new Map(); // serial -> suivi de la fenêtre scrcpy
 
 /** Place l'écran du téléphone au centre et garde la place de la barre à sa droite. */
 const mirrorRatio = new Map(); // serial -> largeur/hauteur de l'écran du téléphone (portrait)
+const mirrorLandscape = new Map(); // serial -> téléphone affiché en paysage
 
 async function mirrorLayout(serial, maxSize) {
   const area = screen.getPrimaryDisplay().workArea;
@@ -436,6 +437,7 @@ async function mirrorLayout(serial, maxSize) {
   let h = area.height - 90;
   if (maxSize > 0) h = Math.min(h, maxSize);
   mirrorRatio.set(serial, ratio);
+  adb.currentRotation(serial).then(r => mirrorLandscape.set(serial, r === 1 || r === 3), () => {});
   const w = Math.round(h * ratio);
   const x = area.x + Math.round((area.width - w - TOOLBAR_W - 24) / 2);
   const y = area.y + 40;
@@ -468,7 +470,7 @@ function openToolbar(serial, x, y) {
  * 2. sinon à l'extérieur à droite, 3. à l'extérieur à gauche, 4. dans la fenêtre contre le bord droit.
  * Toujours entièrement visible sur l'écran qui contient la fenêtre (barre des tâches comprise en plein écran).
  */
-function toolbarPlace(d, ratio) {
+function toolbarPlace(d, ratio, landscape = false) {
   const disp = screen.getDisplayMatching({ x: Math.round(d.x), y: Math.round(d.y), width: Math.max(1, Math.round(d.width)), height: Math.max(1, Math.round(d.height)) });
   const full = d.width >= disp.bounds.width - 2 && d.height >= disp.bounds.height - 2;
   const area = full ? disp.bounds : disp.workArea;
@@ -476,7 +478,10 @@ function toolbarPlace(d, ratio) {
   const height = Math.min(TOOLBAR_H_MAX, area.height - 16);
   const right = area.x + area.width, bottom = area.y + area.height;
   const imgH = Math.max(0, d.height - (full ? 0 : 32));
-  const imgW = Math.round(imgH * ratio);
+  // Téléphone tourné en paysage : l'image est plus large que haute.
+  // Rotation faite sur le téléphone lui-même : une fenêtre normale plus large que haute est en paysage.
+  const wide = landscape || (!full && d.width < area.width - 40 && d.width > d.height * 1.2);
+  const imgW = Math.round(imgH * (wide ? 1 / ratio : ratio));
   let x;
   if (d.width - imgW >= 2 * (W + gap * 2)) x = d.x + (d.width + imgW) / 2 + gap; // bandes noires : à côté de l'image
   else if (d.x + d.width + W <= right) x = d.x + d.width; // dehors à droite
@@ -497,7 +502,7 @@ function attachToolbar(serial, t) {
     if (t.isDestroyed()) return;
     if (r.minimized || r.width <= 0) { t.hide(); return; }
     const d = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r;
-    const p = toolbarPlace(d, mirrorRatio.get(serial) || 0.46);
+    const p = toolbarPlace(d, mirrorRatio.get(serial) || 0.46, mirrorLandscape.get(serial) === true);
     t.setBounds({ x: p.x, y: p.y, width: t.getBounds().width, height: p.height });
     // Au-dessus même d'une fenêtre scrcpy en plein écran.
     if (r.foreground) t.setAlwaysOnTop(true, 'screen-saver'); else t.setAlwaysOnTop(false);
@@ -558,7 +563,11 @@ const TOOLBAR_ACTIONS = new Set(['back', 'home', 'recents', 'voldown', 'volup', 
 handle('toolbar:action', async (serial, action) => {
   if (!TOOLBAR_ACTIONS.has(action) || !mirror.running().includes(serial)) throw new Error('Action impossible');
   if (action === 'close') return mirror.stop(serial);
-  if (action === 'rotate') return adb.rotate(serial);
+  if (action === 'rotate') {
+    const r = await adb.rotate(serial);
+    mirrorLandscape.set(serial, r === 'paysage');
+    return r;
+  }
   if (action === 'scrollUp') return adb.scroll(serial, 'up');
   if (action === 'scrollDown') return adb.scroll(serial, 'down');
   if (action === 'shot') {

@@ -121,3 +121,10 @@ test('désinstallation : jamais une app système ni Mobil Compagnon', () => {
   assert.match(a.uninstallRefusal('com.android.chrome', user), /système/);
   assert.match(a.uninstallRefusal('com.x;rm -rf /', user), /inconnue/);
 });
+
+test('parseRotation : rotation réellement affichée', () => {
+  assert.equal(a.parseRotation('  mCurrentRotation=ROTATION_90 mLastOrientation=-1'), 1);
+  assert.equal(a.parseRotation('mCurrentRotation=ROTATION_0'), 0);
+  assert.equal(a.parseRotation('mCurrentRotation=3'), 3);
+  assert.equal(a.parseRotation('rien'), null);
+});
