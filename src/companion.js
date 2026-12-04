@@ -98,6 +98,14 @@ class LinkBase extends EventEmitter {
 }
 
 /** Liaison par adb (câble USB ou Wi‑Fi). */
+// versionCode de android/app/build.gradle.kts : à garder identique.
+const COMPANION_VERSION = 4;
+
+function parseVersionCode(dumpsys) {
+  const m = /versionCode=(\d+)/.exec(dumpsys || '');
+  return m ? Number(m[1]) : 0;
+}
+
 class CompanionLink extends LinkBase {
   constructor(serial, apkPath) {
     super(serial);
@@ -117,9 +125,19 @@ class CompanionLink extends LinkBase {
     await adb.run(['install', '-r', '-g', this.apkPath], { serial: this.serial, timeout: 180000 });
   }
 
+  /** Version installée de l'app compagnon (versionCode), ou 0 si inconnue. */
+  async installedVersion() {
+    const out = await adb.run(['shell', 'dumpsys', 'package', PKG], { serial: this.serial }).catch(() => '');
+    return parseVersionCode(out);
+  }
+
   async connect() {
     if (this.connected) return this.info;
     if (!(await this.isInstalled())) await this.install();
+    // Ancienne version sur le téléphone : on la met à jour par adb (pas de blocage Play Protect).
+    else if (this.apkPath && fs.existsSync(this.apkPath) && (await this.installedVersion()) < COMPANION_VERSION) {
+      await this.install().catch(() => {});
+    }
 
     const token = crypto.randomBytes(24).toString('hex');
     await adb.run(['shell', 'am', 'start-foreground-service', '-n', `${PKG}/.BridgeService`, '--es', 'token', token],
@@ -215,4 +233,4 @@ class BluetoothLink extends LinkBase {
   }
 }
 
-module.exports = { CompanionLink, BluetoothLink, LinkBase, PKG, PHONE_PORT };
+module.exports = { CompanionLink, BluetoothLink, LinkBase, PKG, PHONE_PORT, COMPANION_VERSION, parseVersionCode };

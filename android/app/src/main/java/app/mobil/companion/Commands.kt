@@ -47,6 +47,7 @@ class Commands(private val ctx: Context) {
         "notif.dismiss" -> NotifListener.dismiss(req.getString("key"))
         "notif.reply" -> NotifListener.reply(req.getString("key"), req.getString("text"))
         "notif.action" -> NotifListener.action(req.getString("key"), req.getInt("index"))
+        "contacts.list" -> contacts()
         "photos.list" -> photos(req.optInt("limit", 60), req.optInt("offset", 0))
         "photos.thumb" -> thumb(req.getLong("photoId"), req.optInt("size", 256))
         "phone.ring" -> ring(true)
@@ -105,6 +106,42 @@ class Commands(private val ctx: Context) {
         } catch (_: Exception) {}
         synchronized(nameCache) { nameCache[number] = name }
         return name
+    }
+
+    /** Tous les contacts qui ont un numéro, triés par nom (favoris d'abord). */
+    fun contacts(): JSONArray {
+        val out = JSONArray()
+        if (!granted("android.permission.READ_CONTACTS")) throw IllegalStateException("Autorise l'accès aux contacts dans Mobil Compagnon")
+        val byId = LinkedHashMap<Long, JSONObject>()
+        ctx.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone.STARRED,
+            ),
+            null, null,
+            ContactsContract.CommonDataKinds.Phone.STARRED + " DESC, " +
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC",
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val number = c.getString(2)?.trim().orEmpty()
+                if (number.isEmpty()) continue
+                val o = byId.getOrPut(id) {
+                    JSONObject().put("id", id).put("name", c.getString(1) ?: number)
+                        .put("starred", c.getInt(3) == 1).put("numbers", JSONArray())
+                }
+                val nums = o.getJSONArray("numbers")
+                val norm = number.replace(Regex("[\\s.-]"), "")
+                var dup = false
+                for (i in 0 until nums.length()) if (nums.getString(i).replace(Regex("[\\s.-]"), "") == norm) dup = true
+                if (!dup) nums.put(number)
+            }
+        }
+        for (o in byId.values) out.put(o)
+        return out
     }
 
     // ---------- SMS ----------

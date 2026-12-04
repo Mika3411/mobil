@@ -116,3 +116,10 @@ test('mémorise les adresses adb en Wi‑Fi', () => {
   s.removeAdbHost('192.168.1.20:5555');
   assert.deepEqual(new Store(f).adbHosts(), ['192.168.1.106:5555']);
 });
+
+test('version de l\'app compagnon lue dans dumpsys', () => {
+  const c = require('../src/companion');
+  assert.equal(c.parseVersionCode('    versionCode=3 minSdk=26 targetSdk=35\n'), 3);
+  assert.equal(c.parseVersionCode(''), 0);
+  assert.ok(c.COMPANION_VERSION >= 4);
+});
