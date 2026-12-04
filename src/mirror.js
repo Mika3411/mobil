@@ -22,6 +22,8 @@ class Mirror extends EventEmitter {
     if (opts.noAudio) args.push('--no-audio');
     if (opts.alwaysOnTop) args.push('--always-on-top');
     if (opts.readOnly) args.push('--no-control');
+    // Mode compatible : clavier et souris vus par le téléphone comme de vrais périphériques (HID).
+    if (opts.hid && !opts.readOnly) args.push('--keyboard=uhid', '--mouse=uhid');
     if (opts.recordPath) args.push('--record', opts.recordPath);
     // Une seule app sur un écran virtuel : l'écran du téléphone reste libre.
     if (opts.app) {

@@ -176,6 +176,7 @@ $('#btn-mirror').addEventListener('click', async () => {
     noAudio: $('#opt-noaudio').checked,
     alwaysOnTop: $('#opt-top').checked,
     record: $('#opt-record').checked,
+    hid: $('#opt-hid').checked,
   };
   await call(api.startMirror(d.serial, opts, d.model || 'Mobil'));
 });

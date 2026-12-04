@@ -634,8 +634,7 @@ ipcMain.handle('writer:send', async (e, text) => {
     if (!t) throw new Error('Rien à envoyer');
     const serial = key.split('#')[0];
     // Les accents et emojis passent par le presse-papiers du téléphone (Mobil Compagnon), s'il le permet.
-    const link = links.get(serial);
-    const setClipboard = link && link.connected ? v => link.request('clipboard.set', { text: v }) : null;
+    const setClipboard = v => getLink(serial).request('clipboard.set', { text: v });
     const r = await typeText((args, o) => adb.run(args, o), serial, mirror.displayId(key), t, setClipboard);
     return { ok: true, degraded: r.degraded };
   } catch (err) { return { ok: false, error: err.message }; }
