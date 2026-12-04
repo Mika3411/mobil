@@ -54,6 +54,7 @@ class Commands(private val ctx: Context) {
         "contacts.update" -> contactUpdate(req.getLong("contactId"), req.getString("expectName"), longs(req.optJSONArray("raws")),
             req.getString("name"), strings(req.optJSONArray("numbers")))
         "contacts.delete" -> contactDelete(req.getLong("contactId"), req.getString("expectName"), longs(req.optJSONArray("raws")))
+        "clipboard.set" -> clipboardSet(req.getString("text"))
         "apps.icons" -> appIcons(strings(req.optJSONArray("packages") ?: req.optJSONArray("pkgs")), req.optInt("size", 96))
         "photos.list" -> photos(req.optInt("limit", 60), req.optInt("offset", 0))
         "photos.thumb" -> thumb(req.getLong("photoId"), req.optInt("size", 256))
@@ -352,6 +353,24 @@ class Commands(private val ctx: Context) {
         }
         synchronized(nameCache) { nameCache.clear() }
         return n > 0
+    }
+
+    // ---------- Presse-papiers ----------
+
+    /** Met du texte dans le presse-papiers du téléphone (pour coller accents et emojis). */
+    fun clipboardSet(text: String): Boolean {
+        require(text.length <= 5000) { "Texte trop long (5000 caractères au plus)" }
+        val done = java.util.concurrent.CountDownLatch(1)
+        var error: Exception? = null
+        Handler(Looper.getMainLooper()).post {
+            try {
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Mobil", text))
+            } catch (e: Exception) { error = e } finally { done.countDown() }
+        }
+        check(done.await(3, java.util.concurrent.TimeUnit.SECONDS)) { "Le presse-papiers du téléphone ne répond pas" }
+        error?.let { throw IllegalStateException("Presse-papiers refusé : ${it.message}") }
+        return true
     }
 
     // ---------- Applications ----------
