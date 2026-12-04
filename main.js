@@ -356,9 +356,10 @@ handle('wifi:discover', async () => (await adb.mdnsServices())
 handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 // ---------- barre de boutons à côté de l'écran du téléphone ----------
-const TOOLBAR_W = 64;
-const TOOLBAR_H = 12 * 50 + 12;
-const HINT_W = 190; // place prise à droite par la bulle d'aide au survol
+const TOOLBAR_W = 92;
+const TOOLBAR_H_MAX = 12 * 72 + 16; // 12 gros boutons de 64 px
+const toolbarHeight = () => Math.min(TOOLBAR_H_MAX, screen.getPrimaryDisplay().workArea.height - 40);
+const HINT_W = 250; // place prise à droite par la bulle d'aide au survol
 const toolbars = new Map(); // serial -> BrowserWindow
 const followers = new Map(); // serial -> suivi de la fenêtre scrcpy
 
@@ -379,7 +380,7 @@ async function mirrorLayout(serial, maxSize) {
 function openToolbar(serial, x, y) {
   closeToolbar(serial);
   const t = new BrowserWindow({
-    x, y, width: TOOLBAR_W, height: TOOLBAR_H,
+    x, y, width: TOOLBAR_W, height: toolbarHeight(),
     frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
     skipTaskbar: true, alwaysOnTop: true, transparent: true, backgroundColor: '#00000000', show: false,
     webPreferences: {
@@ -430,7 +431,7 @@ ipcMain.on('toolbar:hint', (e, on) => {
   if (!t || t.isDestroyed() || ![...toolbars.values()].includes(t)) return;
   const b = t.getBounds();
   const width = on ? TOOLBAR_W + HINT_W : TOOLBAR_W;
-  if (b.width !== width) t.setBounds({ x: b.x, y: b.y, width, height: TOOLBAR_H });
+  if (b.width !== width) t.setBounds({ x: b.x, y: b.y, width, height: toolbarHeight() });
 });
 
 handle('mirror:start', async (serial, opts, title) => {

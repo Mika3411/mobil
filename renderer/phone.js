@@ -409,14 +409,4 @@ async function loadPhotos(reset) {
 $('#photos-more').addEventListener('click', () => loadPhotos(false));
 $('#photos-refresh').addEventListener('click', () => loadPhotos(true));
 
-// ---------- faire sonner ----------
-let ringing = false;
-$('#btn-ring').addEventListener('click', async () => {
-  const ok = await tryPhone(ringing ? 'phone.stopRing' : 'phone.ring');
-  if (ok === null) return;
-  ringing = !ringing;
-  $('#btn-ring').textContent = ringing ? '🔕 Arrêter la sonnerie' : '🔔 Faire sonner le téléphone';
-  if (ringing) setTimeout(() => { ringing = false; $('#btn-ring').textContent = '🔔 Faire sonner le téléphone'; }, 30000);
-});
-
 renderLinkStatus();

@@ -253,3 +253,72 @@ button.ok-btn, button.ok-btn:hover:not(:disabled) { background: var(--ok); borde
 .dwell-settings .val { flex: 1; text-align: center; font-weight: 600; }
 .dwell-settings .row.off { opacity: .5; }
 .dwell-settings .check { margin: 6px 0; }
+
+/* ---------- gros boutons partout (pensé pour la SLA : grandes cibles, gros texte, espace) ---------- */
+body { font-size: 18px; line-height: 1.5; }
+h1 { font-size: 30px; }
+h2 { font-size: 21px; margin-bottom: 12px; }
+h3 { font-size: 14px; }
+.small { font-size: 15px; }
+.brand { font-size: 24px; }
+
+button, select, input, .composer textarea {
+  min-height: 60px; padding: 12px 20px; font-size: 18px; border-radius: 12px;
+}
+button { min-width: 64px; }
+button.big { min-height: 72px; font-size: 21px; margin-top: 14px; }
+select { padding-right: 36px; }
+.check { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 4px 6px; border-radius: 10px; cursor: pointer; }
+.check:hover { background: #222833; }
+.check input { width: 30px; height: 30px; min-height: 0; flex: none; }
+.options { gap: 10px; }
+.options label { gap: 14px; }
+
+.sidebar { width: 320px; padding: 22px 18px; }
+.device-list li { padding: 16px 16px; min-height: 72px; margin-bottom: 8px; border-color: var(--line); }
+.device-list .name { font-size: 19px; }
+.device-list .meta, .badge { font-size: 14px; }
+.add-btn { min-height: 72px; }
+
+.stat { padding: 12px 18px; min-width: 140px; }
+.stat .label { font-size: 14px; }
+
+.tabs { gap: 6px; flex-wrap: wrap; }
+.tab { min-height: 64px; padding: 14px 22px; font-size: 19px; border-bottom-width: 4px; }
+.count { font-size: 14px; padding: 2px 8px; }
+.link-status { font-size: 15px; }
+
+.grid { gap: 22px; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+.card { padding: 22px; }
+.row { gap: 12px; }
+
+.file-list { max-height: 460px; }
+.file-list li { padding: 16px 18px; min-height: 62px; font-size: 18px; }
+.path { font-size: 15px; }
+.log { font-size: 15px; }
+
+.list li { padding: 16px 16px; min-height: 76px; gap: 14px; }
+.list .sub, .list .time { font-size: 15px; }
+.avatar { width: 48px; height: 48px; font-size: 18px; }
+.split { grid-template-columns: 360px 1fr; }
+.threads-head { gap: 10px; padding: 12px; }
+.bubble { font-size: 18px; padding: 10px 14px; }
+.bubble .t { font-size: 13px; }
+.composer { gap: 10px; padding: 12px; }
+
+.notif { grid-template-columns: 44px 1fr auto; padding: 16px 18px; }
+.notif img, .notif .ph { width: 44px; height: 44px; }
+.notif .app { font-size: 14px; }
+.notif .acts button { padding: 10px 16px; font-size: 17px; }
+.notif .x, .add-dialog .x { min-width: 56px; min-height: 56px; font-size: 22px; }
+
+.photos { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.toast { font-size: 18px; padding: 16px 20px; max-width: 520px; }
+.call-who { font-size: 24px; }
+.linklike { min-height: 56px; font-size: 18px; }
+
+.dwell { border-width: 4px; border-radius: 12px; }
+.dwell-bar { height: 8px; }
+.dwell-count { font-size: 15px; padding: 1px 6px; }
+.dwell-settings .row button { width: 72px; font-size: 24px; }
+.dwell-settings .val { font-size: 20px; }

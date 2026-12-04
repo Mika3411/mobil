@@ -185,13 +185,7 @@ api.onMirrorState(({ serial, running, error }) => {
   if (error) toast(error, true);
 });
 
-// ---------- raccourcis ----------
-document.querySelectorAll('[data-key]').forEach(b =>
-  b.addEventListener('click', () => state.selected && call(api.key(state.selected, b.dataset.key))));
-
-$('#btn-shot').addEventListener('click', () =>
-  call(api.screenshot(state.selected), p => `Capture enregistrée : ${p}`));
-
+// ---------- Wi‑Fi ----------
 $('#btn-wifi').addEventListener('click', async e => {
   e.target.disabled = true;
   toast('Passage en Wi‑Fi…');
