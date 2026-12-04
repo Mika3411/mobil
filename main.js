@@ -119,10 +119,16 @@ function handle(channel, fn) {
 handle('tools:status', () => ({ adb: mirror.adbPath, scrcpy: mirror.scrcpyPath }));
 handle('devices:list', () => adb.listDevices());
 handle('device:info', serial => adb.deviceInfo(serial));
-handle('device:wifi', serial => adb.switchToWifi(serial));
-handle('device:connect', host => adb.connect(host));
+const rememberAdbHost = out => {
+  const m = /(\d{1,3}(?:\.\d{1,3}){3}:\d{1,5})/.exec(out || '');
+  if (m) store.addAdbHost(m[1]);
+  return out;
+};
+handle('device:wifi', async serial => rememberAdbHost(await adb.switchToWifi(serial)));
+handle('device:connect', async host => rememberAdbHost(await adb.connect(host)));
 handle('device:pair', (host, code) => adb.pair(host, code));
-handle('device:disconnect', serial => adb.disconnect(serial));
+let manualDisconnectAt = 0;
+handle('device:disconnect', serial => { store.removeAdbHost(serial); manualDisconnectAt = Date.now(); return adb.disconnect(serial); });
 handle('device:key', (serial, name) => adb.key(serial, name));
 
 handle('companion:connect', serial => getLink(serial).connect());
@@ -276,7 +282,29 @@ handle('nearby:scan', async () => {
 
 // Reconnexion automatique, en fond, des téléphones déjà reliés.
 const lastTry = new Map();
+// Après un redémarrage du PC, adb a oublié les téléphones en Wi‑Fi : on les rappelle tout seul.
+const lastAdbTry = new Map();
+async function reconnectAdbWifi() {
+  const hosts = store.adbHosts();
+  // Débogage sans fil (Android 11+) déjà associé : le port change à chaque fois, on le retrouve sur le réseau.
+  // (sauf juste après une déconnexion volontaire, pour ne pas reconnecter aussitôt)
+  if (Date.now() - manualDisconnectAt > 10 * 60000) try {
+    for (const svc of await adb.mdnsServices()) {
+      if (svc.type.startsWith('_adb-tls-connect') && !hosts.includes(svc.address)) hosts.push(svc.address);
+    }
+  } catch { /* pas de recherche réseau */ }
+  if (!hosts.length) return;
+  let present;
+  try { present = new Set((await adb.listDevices()).map(d => d.serial)); } catch { return; }
+  for (const h of hosts) {
+    if (present.has(h) || Date.now() - (lastAdbTry.get(h) || 0) < 30000) continue;
+    lastAdbTry.set(h, Date.now());
+    adb.connect(h).catch(() => {});
+  }
+}
+
 async function autoConnect() {
+  reconnectAdbWifi().catch(() => {});
   await scanLan().catch(() => []);
   const viaAdb = new Set(adbPhones.values());
   for (const p of store.phones()) {

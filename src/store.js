@@ -45,6 +45,22 @@ class Store {
     this.save();
   }
 
+  /** Adresses « ip:port » d'adb en Wi‑Fi, pour se reconnecter tout seul après un redémarrage du PC. */
+  adbHosts() { return Array.isArray(this.data.adbHosts) ? [...this.data.adbHosts] : []; }
+
+  addAdbHost(host) {
+    const list = this.adbHosts().filter(h => h !== host && h.split(':')[0] !== host.split(':')[0]);
+    this.data.adbHosts = [host, ...list].slice(0, 5);
+    this.save();
+  }
+
+  removeAdbHost(host) {
+    const list = this.adbHosts();
+    if (!list.includes(host)) return;
+    this.data.adbHosts = list.filter(h => h !== host);
+    this.save();
+  }
+
   forget(id) {
     delete this.data.phones[id];
     this.save();

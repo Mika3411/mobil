@@ -104,3 +104,15 @@ test('suivi de la fenêtre : lecture des lignes', () => {
   assert.equal(f.parseLine('bla'), null);
   assert.match(f.script(1234, '5678', 99), /\[IntPtr\]5678/);
 });
+
+test('mémorise les adresses adb en Wi‑Fi', () => {
+  const { Store } = require('../src/store');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobil-')), 's.json');
+  const s = new Store(f);
+  s.addAdbHost('192.168.1.106:5555');
+  s.addAdbHost('192.168.1.106:5555');
+  s.addAdbHost('192.168.1.20:5555');
+  assert.deepEqual(new Store(f).adbHosts(), ['192.168.1.20:5555', '192.168.1.106:5555']);
+  s.removeAdbHost('192.168.1.20:5555');
+  assert.deepEqual(new Store(f).adbHosts(), ['192.168.1.106:5555']);
+});
