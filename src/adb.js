@@ -57,6 +57,13 @@ function parseDevices(out) {
   });
 }
 
+/** Adresses « ip:port » des téléphones reliés en Wi‑Fi adb (après « Passer en Wi‑Fi »), prêts à l'emploi. */
+function tcpipHosts(devices) {
+  return devices
+    .filter(d => d.state === 'device' && /^\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$/.test(d.serial))
+    .map(d => d.serial);
+}
+
 async function listDevices() {
   return parseDevices(await run(['devices', '-l'], { timeout: 8000 }));
 }
@@ -467,5 +474,5 @@ module.exports = {
   setAdbPath, getAdbPath, run, listDevices, mdnsServices, qrPairingText, parseMdns, deviceInfo, switchToWifi, connect, pair, disconnect,
   sendFile, listFiles, pullFile, screenshot, key, relaunchApp, screenSize, rotate, currentRotation, contacts, trashPhoto, TRASH_DIR, listTrash, restoreTrash, purgeTrash, pullTrash, uninstallApp, scroll,
   // exportés pour les tests
-  parseDevices, parseWmSize, parseContacts, parseRotation, trashablePath, trashName, parsePmList, uninstallRefusal, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
+  parseDevices, tcpipHosts, parseWmSize, parseContacts, parseRotation, trashablePath, trashName, parsePmList, uninstallRefusal, scrollSwipe, parseBattery, parseWlanIp, parseDf, parseLs, shQuote, normRemote,
 };

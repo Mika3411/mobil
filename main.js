@@ -132,7 +132,16 @@ function handle(channel, fn) {
 }
 
 handle('tools:status', () => ({ adb: mirror.adbPath, scrcpy: mirror.scrcpyPath }));
-handle('devices:list', () => adb.listDevices());
+handle('devices:list', async () => {
+  const list = await adb.listDevices();
+  // Tout téléphone relié en Wi‑Fi adb est mémorisé, quel que soit le chemin (« Passer en Wi‑Fi » réussi
+  // au 2e essai, connexion déjà ouverte…) : sinon, après un redémarrage du PC, rien à rappeler.
+  if (MODES.wifiAdb) {
+    const known = store.adbHosts();
+    for (const h of adb.tcpipHosts(list)) if (!known.includes(h)) try { store.addAdbHost(h); } catch { /* disque plein ? */ }
+  }
+  return list;
+});
 handle('device:info', serial => adb.deviceInfo(serial));
 const rememberAdbHost = out => {
   const m = /(\d{1,3}(?:\.\d{1,3}){3}:\d{1,5})/.exec(out || '');

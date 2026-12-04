@@ -105,6 +105,17 @@ test('suivi de la fenêtre : lecture des lignes', () => {
   assert.match(f.script(1234, '5678', 99), /\[IntPtr\]5678/);
 });
 
+test('adresses Wi‑Fi adb à mémoriser', () => {
+  const a = require('../src/adb');
+  const devices = a.parseDevices(`List of devices attached
+RFCX90VPBHV            device usb:1-1 product:e1sxeea model:SM_S921B device:e1s transport_id:1
+192.168.1.106:5555     device product:e1sxeea model:SM_S921B device:e1s transport_id:3
+192.168.1.20:5555      offline
+adb-R58M123-AbCdEf._adb-tls-connect._tcp device
+`);
+  assert.deepEqual(a.tcpipHosts(devices), ['192.168.1.106:5555']);
+});
+
 test('mémorise les adresses adb en Wi‑Fi', () => {
   const { Store } = require('../src/store');
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobil-')), 's.json');
