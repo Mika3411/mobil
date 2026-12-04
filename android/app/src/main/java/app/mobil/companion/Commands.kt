@@ -54,6 +54,7 @@ class Commands(private val ctx: Context) {
         "contacts.update" -> contactUpdate(req.getLong("id"), req.getString("expectName"), longs(req.optJSONArray("raws")),
             req.getString("name"), strings(req.optJSONArray("numbers")))
         "contacts.delete" -> contactDelete(req.getLong("id"), req.getString("expectName"), longs(req.optJSONArray("raws")))
+        "apps.icons" -> appIcons(strings(req.optJSONArray("packages") ?: req.optJSONArray("pkgs")), req.optInt("size", 96))
         "photos.list" -> photos(req.optInt("limit", 60), req.optInt("offset", 0))
         "photos.thumb" -> thumb(req.getLong("photoId"), req.optInt("size", 256))
         "phone.ring" -> ring(true)
@@ -339,6 +340,30 @@ class Commands(private val ctx: Context) {
         }
         synchronized(nameCache) { nameCache.clear() }
         return n > 0
+    }
+
+    // ---------- Applications ----------
+
+    /** Logos des applications (PNG en base64), par nom de paquet. Les paquets inconnus sont ignorés. */
+    fun appIcons(pkgs: List<String>, size: Int): JSONObject {
+        val out = JSONObject()
+        val px = size.coerceIn(32, 192)
+        val pm = ctx.packageManager
+        for (pkg in pkgs.take(400)) {
+            try {
+                val d = pm.getApplicationIcon(pkg)
+                val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bmp)
+                d.setBounds(0, 0, px, px)
+                d.draw(canvas)
+                val bo = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, bo)
+                bmp.recycle()
+                out.put(pkg, Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP))
+            } catch (_: Exception) {
+            }
+        }
+        return out
     }
 
     // ---------- SMS ----------

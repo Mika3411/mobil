@@ -11,8 +11,8 @@ android {
         applicationId = "app.mobil.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.5.9"
+        versionCode = 10
+        versionName = "0.6.0"
     }
 
     // Clé de signature stable : Android refuse une mise à jour signée par une autre clé.
