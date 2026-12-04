@@ -393,11 +393,13 @@ async function loadApps(force = false) {
 
 function renderApps() {
   const grid = $('#apps-grid');
-  const q = $('#apps-search').value.trim().toLowerCase();
+  // Recherche sans accents ni majuscules, sur le nom et sur le paquet.
+  const fold = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const q = fold($('#apps-search').value.trim());
   const recent = readRecent();
   const rank = a => (appsState.open.has(a.pkg) ? 0 : recent.includes(a.pkg) ? 1 : 2);
   const list = appsState.list
-    .filter(a => !q || a.label.toLowerCase().includes(q) || a.pkg.includes(q))
+    .filter(a => !q || fold(a.label).includes(q) || fold(a.pkg).includes(q))
     .sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? recent.indexOf(a.pkg) - recent.indexOf(b.pkg) : 0) || a.label.localeCompare(b.label, 'fr'));
   grid.replaceChildren();
   if (!list.length) grid.append(el('div', { className: 'empty-state', textContent: 'Aucune application trouvée' }));

@@ -678,8 +678,36 @@ handle('mirror:running', () => mirror.running().filter(k => !k.includes('#')));
 
 // ---------- applications : une seule app sur un écran virtuel, le téléphone reste libre ----------
 const appsCache = new Map(); // serial -> [{ label, pkg, system }]
+const appsLib = require('./src/apps');
+// Toutes les applications du tiroir (lanceur Android), avec leur vrai nom :
+// Mobil Compagnon (apps.labels) d'abord, puis scrcpy, sinon un nom tiré du paquet.
+async function listAllApps(serial) {
+  let pkgs = [];
+  try {
+    pkgs = appsLib.parseLauncherActivities(await adb.run(['shell', 'cmd', 'package', 'query-activities', '--brief',
+      '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER'], { serial, timeout: 30000 }));
+  } catch { /* repli sur scrcpy ci-dessous */ }
+  let scrcpyApps = [];
+  try { scrcpyApps = await mirror.listApps(serial); } catch { /* facultatif */ }
+  if (!pkgs.length) return scrcpyApps;
+  const labels = {};
+  for (const a of scrcpyApps) labels[a.pkg] = a.label;
+  try {
+    for (let i = 0; i < pkgs.length; i += 400) {
+      const got = await getLink(serial).request('apps.labels', { packages: pkgs.slice(i, i + 400) });
+      for (const [pkg, label] of Object.entries(got || {})) if (label) labels[pkg] = label;
+    }
+  } catch { /* compagnon absent ou ancien : noms scrcpy / paquet */ }
+  let userPkgs = null;
+  try {
+    const out = await adb.run(['shell', 'pm', 'list', 'packages', '-3'], { serial });
+    userPkgs = new Set(String(out).split(/\r?\n/).map(l => l.replace(/^package:/, '').trim()).filter(Boolean));
+  } catch { /* facultatif */ }
+  return appsLib.buildAppList(pkgs, labels, userPkgs);
+}
+
 handle('apps:list', async (serial, force) => {
-  if (force || !appsCache.has(serial)) appsCache.set(serial, await mirror.listApps(serial));
+  if (force || !appsCache.has(serial)) appsCache.set(serial, await listAllApps(serial));
   return appsCache.get(serial);
 });
 handle('apps:open', (serial, pkg, label) => {
