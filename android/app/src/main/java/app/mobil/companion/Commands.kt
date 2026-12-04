@@ -176,11 +176,12 @@ class Commands(private val ctx: Context) {
         for (raw in raws) {
             require(raw in listed) { "Sécurité : la fiche $raw n'appartient pas à ce contact, rien n'a été changé" }
             var ok = false
+            // Jamais d'identifiant collé à l'URI : sur Samsung il peut être ignoré (et viser la 1re fiche).
             ctx.contentResolver.query(
-                ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, raw),
+                ContactsContract.RawContacts.CONTENT_URI,
                 arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.CONTACT_ID,
                     ContactsContract.RawContacts.DISPLAY_NAME_PRIMARY, ContactsContract.RawContacts.DELETED),
-                null, null, null,
+                ContactsContract.RawContacts._ID + "=?", arrayOf(raw.toString()), null,
             )?.use { c ->
                 if (c.count == 1 && c.moveToFirst()) {
                     ok = c.getLong(0) == raw && c.getLong(1) == contactId && c.getInt(3) == 0 &&
@@ -271,13 +272,15 @@ class Commands(private val ctx: Context) {
         needWrite()
         val raws = verifiedRaws(id, expectName, expectRaws)
         var n = 0
+        val sel = ContactsContract.RawContacts._ID + "=? AND " + ContactsContract.RawContacts.CONTACT_ID + "=? AND " +
+            ContactsContract.RawContacts.DELETED + "=0"
         for (raw in raws) {
-            // Sélection explicite sur l'identifiant en plus de l'URI : certains fournisseurs ignorent l'un ou l'autre.
-            n += ctx.contentResolver.delete(
-                ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, raw),
-                ContactsContract.RawContacts._ID + "=? AND " + ContactsContract.RawContacts.CONTACT_ID + "=?",
-                arrayOf(raw.toString(), id.toString()),
-            )
+            val args = arrayOf(raw.toString(), id.toString())
+            // La même sélection doit viser exactement une fiche avant qu'on l'utilise pour supprimer.
+            val count = ctx.contentResolver.query(ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts._ID), sel, args, null)?.use { it.count } ?: 0
+            require(count == 1) { "Sécurité : sélection ambiguë ($count fiches), rien n'a été supprimé" }
+            n += ctx.contentResolver.delete(ContactsContract.RawContacts.CONTENT_URI, sel, args)
         }
         synchronized(nameCache) { nameCache.clear() }
         return n > 0
