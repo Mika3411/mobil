@@ -55,6 +55,7 @@ class Commands(private val ctx: Context) {
             req.getString("name"), strings(req.optJSONArray("numbers")))
         "contacts.delete" -> contactDelete(req.getLong("contactId"), req.getString("expectName"), longs(req.optJSONArray("raws")))
         "clipboard.set" -> clipboardSet(req.getString("text"))
+        "apps.labels" -> appLabels(strings(req.optJSONArray("packages")))
         "apps.icons" -> appIcons(strings(req.optJSONArray("packages") ?: req.optJSONArray("pkgs")), req.optInt("size", 96))
         "photos.list" -> photos(req.optInt("limit", 60), req.optInt("offset", 0))
         "photos.thumb" -> thumb(req.getLong("photoId"), req.optInt("size", 256))
@@ -374,6 +375,20 @@ class Commands(private val ctx: Context) {
     }
 
     // ---------- Applications ----------
+
+    /** Noms affichés des applications, par nom de paquet (lecture seule). Paquets inconnus ignorés. */
+    fun appLabels(pkgs: List<String>): JSONObject {
+        val out = JSONObject()
+        val pm = ctx.packageManager
+        for (pkg in pkgs.take(400)) {
+            try {
+                val info = pm.getApplicationInfo(pkg, 0)
+                out.put(pkg, pm.getApplicationLabel(info).toString().replace(Regex("\\s+"), " ").trim())
+            } catch (_: Exception) {
+            }
+        }
+        return out
+    }
 
     /** Logos des applications (PNG en base64), par nom de paquet. Les paquets inconnus sont ignorés. */
     fun appIcons(pkgs: List<String>, size: Int): JSONObject {
