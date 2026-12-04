@@ -1,21 +1,22 @@
+@font-face { font-family: "Inter"; src: url("fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: transparent; color: #e8eaf0; font: 13px system-ui, "Segoe UI", sans-serif; overflow: hidden; user-select: none; }
-.bar { position: fixed; left: 0; top: 0; width: 64px; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 8px 8px; background: #16181d; border: 1px solid #2a2e37; border-radius: 0 10px 10px 0; }
-.grip { -webkit-app-region: drag; cursor: move; color: #6b7280; height: 18px; line-height: 18px; letter-spacing: -2px; }
-button { width: 52px; flex: 1 1 0; min-height: 36px; max-height: 44px; border: none; border-radius: 12px; background: #23262e; color: inherit; font-size: 20px; cursor: pointer; }
-button:hover { background: #2f3440; }
-button:active { background: #3b4252; }
+html, body { margin: 0; height: 100%; background: transparent; color: #edf5ff; font: 13px "Inter", "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none; }
+.bar { position: fixed; left: 0; top: 0; width: 64px; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 8px 8px; background: #10131b; border: 1px solid #22303f; border-radius: 0 10px 10px 0; }
+.grip { -webkit-app-region: drag; cursor: move; color: #a9b7c9; height: 18px; line-height: 18px; letter-spacing: -2px; }
+button { width: 52px; flex: 1 1 0; min-height: 36px; max-height: 44px; border: none; border-radius: 12px; background: #18212d; color: inherit; font-size: 20px; cursor: pointer; }
+button:hover { background: #203042; }
+button:active { background: #2a3b52; }
 button.on { background: #b45309; }
-button.close { background: #7f1d1d; }
-button.close:hover { background: #991b1b; }
-.tip { position: fixed; left: 70px; max-width: 220px; background: #111318; color: #f3f4f6; border: 1px solid #3b4252; padding: 10px 14px; border-radius: 10px; font-size: 17px; line-height: 1.3; box-shadow: 0 2px 8px rgba(0,0,0,.4); pointer-events: none; }
-.tip.err { background: #7f1d1d; border-color: #b91c1c; color: #fff; }
+button.close { background: #d82445; }
+button.close:hover { background: #ff6464; }
+.tip { position: fixed; left: 70px; max-width: 220px; background: #05070a; color: #edf5ff; border: 1px solid #2a3b52; padding: 10px 14px; border-radius: 10px; font-size: 17px; line-height: 1.3; box-shadow: 0 2px 8px rgba(0,0,0,.4); pointer-events: none; }
+.tip.err { background: #d82445; border-color: #b91c1c; color: #fff; }
 button.arrow { font-size: 16px; }
 /* Grands boutons (réglage « Accessibilité », par défaut). */
 html.big .bar { width: 92px; }
 html.big button { width: 76px; min-height: 40px; max-height: 64px; font-size: 28px; }
 html.big button.arrow { font-size: 22px; }
 html.big .tip { left: 98px; }
-.dwell { position: fixed; pointer-events: none; z-index: 10; border: 4px solid #3b82f6; border-radius: 12px; overflow: hidden; }
-.dwell-bar { position: absolute; left: 0; bottom: 0; height: 7px; width: 0; background: #3b82f6; }
-.dwell-count { position: absolute; right: 1px; top: 1px; font-size: 13px; font-weight: 600; background: #3b82f6; color: #fff; padding: 0 3px; border-radius: 4px; }
+.dwell { position: fixed; pointer-events: none; z-index: 10; border: 4px solid #2474ff; border-radius: 12px; overflow: hidden; }
+.dwell-bar { position: absolute; left: 0; bottom: 0; height: 7px; width: 0; background: #2474ff; }
+.dwell-count { position: absolute; right: 1px; top: 1px; font-size: 13px; font-weight: 600; background: #2474ff; color: #fff; padding: 0 3px; border-radius: 4px; }

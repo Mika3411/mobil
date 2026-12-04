@@ -13,7 +13,7 @@
     'Câble : utilise un câble qui transfère les données (pas seulement la charge), branché directement au PC.',
     'Sur le téléphone, choisis le mode USB « Transfert de fichiers » dans la notification USB.',
     'Désactive puis réactive « Débogage USB » ou « Débogage sans fil », puis rebranche.',
-    'Wi‑Fi : le PC et le téléphone doivent être sur le même réseau Wi‑Fi ; autorise Mobil dans le pare-feu Windows si Windows le demande.',
+    'Wi‑Fi : le PC et le téléphone doivent être sur le même réseau Wi‑Fi ; autorise Ma Voix Mobile dans le pare-feu Windows si Windows le demande.',
   ] };
   const GUIDES = {
     usb: { label: '🔌 Par câble USB', steps: [
@@ -40,7 +40,7 @@
       ], devSettings: true },
       { icon: '🔢', title: 'Associer avec le code à 6 chiffres', items: [
         'Touche « Associer l\'appareil avec un code d\'association ».',
-        'Dans Mobil, onglet « Wi‑Fi », recopie l\'adresse (IP:port) et le code à 6 chiffres affichés, puis « Associer ».',
+        'Dans Ma Voix Mobile, onglet « Wi‑Fi », recopie l\'adresse (IP:port) et le code à 6 chiffres affichés, puis « Associer ».',
         'Ensuite, recopie l\'adresse principale du « Débogage sans fil » dans « Se connecter ».',
       ], check: true },
       TROUBLE,
@@ -53,24 +53,24 @@
       ], devSettings: true },
       { icon: '▦', title: 'Scanner le QR code', items: [
         'Touche « Associer l\'appareil avec un code QR ».',
-        'Dans Mobil, onglet « QR code » : vise le QR code affiché sur le PC avec le téléphone.',
+        'Dans Ma Voix Mobile, onglet « QR code » : vise le QR code affiché sur le PC avec le téléphone.',
         'Le téléphone apparaît tout seul dans la liste à gauche.',
       ], check: true },
       TROUBLE,
     ] },
-    nearby: { label: '📱 Avec Mobil Compagnon', steps: [
-      { icon: '⬇️', title: 'Installer Mobil Compagnon', items: [
-        'Dans « Ajouter un téléphone », ouvre « Mobil Compagnon n\'est pas encore sur le téléphone ? ».',
+    nearby: { label: '📱 Avec Ma Voix Compagnon', steps: [
+      { icon: '⬇️', title: 'Installer Ma Voix Compagnon', items: [
+        'Dans « Ajouter un téléphone », ouvre « Ma Voix Compagnon n\'est pas encore sur le téléphone ? ».',
         'Scanne le QR code avec l\'appareil photo du téléphone, télécharge et installe l\'app.',
         'Android demande d\'autoriser l\'installation depuis le navigateur : c\'est normal.',
       ] },
       { icon: '✅', title: 'Donner les autorisations', items: [
-        'Ouvre Mobil Compagnon et accepte chaque demande : SMS, appels, contacts, photos.',
-        'Active « Accès aux notifications » pour Mobil Compagnon quand il te le propose.',
+        'Ouvre Ma Voix Compagnon et accepte chaque demande : SMS, appels, contacts, photos.',
+        'Active « Accès aux notifications » pour Ma Voix Compagnon quand il te le propose.',
       ] },
       { icon: '📡', title: 'Relier', items: [
         'Le téléphone et le PC sur le même Wi‑Fi.',
-        'Dans Mobil, « Ajouter un téléphone » : touche ton téléphone dans la liste, puis vérifie que le code est le même sur les deux écrans.',
+        'Dans Ma Voix Mobile, « Ajouter un téléphone » : touche ton téléphone dans la liste, puis vérifie que le code est le même sur les deux écrans.',
       ] },
       TROUBLE,
     ] },

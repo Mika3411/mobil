@@ -1,4 +1,4 @@
-// Étape 2 : fonctions qui passent par l'app « Mobil Compagnon » du téléphone
+// Étape 2 : fonctions qui passent par l'app « Ma Voix Compagnon » du téléphone
 // (messages, appels, notifications, photos, faire sonner).
 // Utilise api, state, $, el, toast et call définis dans app.js.
 
@@ -54,7 +54,7 @@ function renderLinkStatus() {
   $('#link-banner').hidden = !needs;
   if (needs) {
     $('#link-msg').textContent = link.error ||
-      "Ces fonctions utilisent l'app Mobil Compagnon sur le téléphone. Mobil l'installe et la relie automatiquement.";
+      "Ces fonctions utilisent l'app Ma Voix Compagnon sur le téléphone. Ma Voix Mobile l'installe et la relie automatiquement.";
     $('#link-connect').disabled = !!link.connecting;
   }
 }
@@ -224,8 +224,8 @@ async function loadThreads() {
   renderThreads();
 }
 
-// Conversations lues dans Mobil : Android réserve le marquage « lu » à l'app SMS par défaut,
-// donc Mobil retient lui-même la date du dernier message vu dans chaque conversation.
+// Conversations lues dans Ma Voix Mobile : Android réserve le marquage « lu » à l'app SMS par défaut,
+// donc Ma Voix Mobile retient lui-même la date du dernier message vu dans chaque conversation.
 const READ_KEY = 'mobil.readThreads';
 let readThreads = {};
 try { readThreads = JSON.parse(localStorage.getItem(READ_KEY) || '{}') || {}; } catch { readThreads = {}; }
@@ -431,7 +431,7 @@ function openContactEdit(c) {
   $('#ce-numbers').replaceChildren(...((c && c.numbers.length ? c.numbers : ['']).map(numberRow)));
   for (const id of ['#ce-call', '#ce-sms', '#ce-delete']) $(id).hidden = !c || (id !== '#ce-delete' && !c.numbers.length);
   // Un contact lu sans l'app compagnon à jour (sans ses fiches brutes) se consulte seulement.
-  // Modifier et supprimer : rétablis après l'essai contrôlé avant/après avec Mobil Compagnon 12.
+  // Modifier et supprimer : rétablis après l'essai contrôlé avant/après avec Ma Voix Compagnon 12.
   const CONTACT_EDIT_ENABLED = true;
   const readOnly = !!c && (!CONTACT_EDIT_ENABLED || !(Array.isArray(c.raws) && c.raws.length));
   if (readOnly) $('#ce-delete').hidden = true;
@@ -442,7 +442,7 @@ function openContactEdit(c) {
     row.querySelector('input').readOnly = readOnly;
     row.querySelector('button').hidden = readOnly;
   }
-  if (readOnly) $('#ce-title').textContent = 'Fiche du contact (mets à jour Mobil Compagnon pour la modifier)';
+  if (readOnly) $('#ce-title').textContent = 'Fiche du contact (mets à jour Ma Voix Compagnon pour la modifier)';
   $('#ce-actions').hidden = false;
   $('#ce-confirm').hidden = true;
   const dlg = $('#contact-edit');
@@ -760,7 +760,7 @@ $('#photos-confirm-yes').addEventListener('click', async () => {
     (r.data.failed.length ? `, ${r.data.failed.length} en échec` : '') + ' (bouton « 🗑 Corbeille » pour les restaurer)';
 });
 
-// ---------- corbeille : photos (téléphone) et contacts (gardés par Mobil) ----------
+// ---------- corbeille : photos (téléphone) et contacts (gardés par Ma Voix Mobile) ----------
 const trash = { tab: 'photos', items: [], sel: new Set(), thumbs: new Map() };
 
 async function openTrash(tab = trash.tab) {
@@ -777,7 +777,7 @@ async function openTrash(tab = trash.tab) {
   grid.replaceChildren(el('div', { className: 'empty-state', textContent: 'Lecture de la corbeille…' }));
   const serial = state.selected;
   if (tab === 'photos') {
-    $('#trash-note').textContent = 'Photos mises à la corbeille depuis Mobil : elles sont dans le dossier Mobil/Corbeille du téléphone.';
+    $('#trash-note').textContent = 'Photos mises à la corbeille depuis Ma Voix Mobile : elles sont dans le dossier Mobil/Corbeille du téléphone.';
     if (!serial || isDirect(serial)) {
       trash.items = [];
       grid.replaceChildren(el('div', { className: 'empty-state', textContent: 'La corbeille des photos demande le téléphone relié par câble ou par Wi‑Fi adb.' }));
@@ -788,7 +788,7 @@ async function openTrash(tab = trash.tab) {
     trash.items = r.ok ? r.data.map(x => ({ key: x.name, label: x.name, sub: x.original ? `De : ${x.original.replace(/^\/(sdcard|storage\/emulated\/0)\//, '')}` : '', date: x.date })) : [];
     if (!r.ok) toast(r.error, true);
   } else {
-    $('#trash-note').textContent = 'Contacts supprimés depuis Mobil : une copie est gardée sur ce PC pour pouvoir les remettre.';
+    $('#trash-note').textContent = 'Contacts supprimés depuis Ma Voix Mobile : une copie est gardée sur ce PC pour pouvoir les remettre.';
     const r = await api.trashContacts();
     trash.items = r.ok ? r.data.map(x => ({ key: x.key, label: x.name || (x.numbers || [])[0] || 'Contact', sub: (x.numbers || []).join(' · '), date: x.deletedAt })) : [];
   }

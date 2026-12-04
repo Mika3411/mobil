@@ -120,7 +120,7 @@ class Commands(private val ctx: Context) {
     /** Tous les contacts qui ont un numéro, triés par nom (favoris d'abord). */
     fun contacts(): JSONArray {
         val out = JSONArray()
-        if (!granted("android.permission.READ_CONTACTS")) throw IllegalStateException("Autorise l'accès aux contacts dans Mobil Compagnon")
+        if (!granted("android.permission.READ_CONTACTS")) throw IllegalStateException("Autorise l'accès aux contacts dans Ma Voix Compagnon")
         val byId = LinkedHashMap<Long, JSONObject>()
         ctx.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
@@ -250,7 +250,7 @@ class Commands(private val ctx: Context) {
 
     private fun needWrite() {
         if (!granted("android.permission.WRITE_CONTACTS")) {
-            throw IllegalStateException("Autorise la modification des contacts dans Mobil Compagnon")
+            throw IllegalStateException("Autorise la modification des contacts dans Ma Voix Compagnon")
         }
     }
 

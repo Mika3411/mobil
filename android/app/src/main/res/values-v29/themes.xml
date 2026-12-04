@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Suit le thème clair/sombre du téléphone (Android 10+). -->
-    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight" />
+    <!-- Suit le thème clair/sombre du téléphone (Android 10+), avec le bleu de la charte Ma Voix. -->
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:colorAccent">#2474FF</item>
+        <item name="android:colorPrimary">#1454D6</item>
+    </style>
 </resources>

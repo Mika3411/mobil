@@ -51,12 +51,12 @@ class MainActivity : Activity() {
             setPadding(pad, pad * 2, pad, pad)
         }
         root.addView(TextView(this).apply {
-            text = "Mobil Compagnon"
+            text = "Ma Voix Compagnon"
             textSize = 26f
             setTypeface(typeface, Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "Sur ton PC, ouvre Mobil et clique sur « Ajouter un téléphone » : ce téléphone apparaît " +
+            text = "Sur ton PC, ouvre Ma Voix Mobile et clique sur « Ajouter un téléphone » : ce téléphone apparaît " +
                     "tout seul s'il est sur le même Wi‑Fi. Accepte ensuite la demande qui s'affiche ici " +
                     "en vérifiant que le code est le même que sur le PC.\n\nAccorde ci-dessous ce que tu veux utiliser."
             textSize = 15f
@@ -170,9 +170,9 @@ class MainActivity : Activity() {
         btBox.addView(TextView(this).apply {
             text = "Sans câble ni Wi‑Fi : messages, appels, notifications et sonnerie passent par le Bluetooth. " +
                     "L'écran et les fichiers demandent le câble ou le Wi‑Fi.\n\n" +
-                    "1. Relie d'abord le téléphone une fois au PC (Wi‑Fi ou câble) : Mobil reçoit alors sa clé de liaison.\n" +
+                    "1. Relie d'abord le téléphone une fois au PC (Wi‑Fi ou câble) : Ma Voix Mobile reçoit alors sa clé de liaison.\n" +
                     "2. Appaire le téléphone avec ton PC dans les réglages Bluetooth de Windows.\n" +
-                    "3. Active la liaison ci-dessous, puis choisis « Bluetooth » dans Mobil sur le PC."
+                    "3. Active la liaison ci-dessous, puis choisis « Bluetooth » dans Ma Voix Mobile sur le PC."
             textSize = 13f
             alpha = 0.8f
             setPadding(0, dp(6), 0, dp(10))

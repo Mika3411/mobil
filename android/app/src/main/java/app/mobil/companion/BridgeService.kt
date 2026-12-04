@@ -98,7 +98,7 @@ class BridgeService : Service() {
         )
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("Mobil")
+            .setContentTitle("Ma Voix Mobile")
             .setContentText("Prêt : ton PC peut trouver ce téléphone")
             .setOngoing(true)
             .build()
@@ -287,7 +287,7 @@ class BridgeService : Service() {
                     try {
                         client.send(reply.put("ok", true).put("data", commands.run(cmd, req)))
                     } catch (e: SecurityException) {
-                        client.send(reply.put("ok", false).put("error", "Permission manquante sur le téléphone : ouvre Mobil Compagnon pour l'accorder."))
+                        client.send(reply.put("ok", false).put("error", "Permission manquante sur le téléphone : ouvre Ma Voix Compagnon pour l'accorder."))
                     } catch (e: Exception) {
                         client.send(reply.put("ok", false).put("error", e.message ?: e.toString()))
                     }

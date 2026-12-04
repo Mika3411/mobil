@@ -183,7 +183,7 @@ function normRemote(dir) {
 const TRASH_DIR = '/sdcard/Mobil/Corbeille';
 const TRASH_INDEX = `${TRASH_DIR}/.mobil-index.json`;
 
-/** Chemin de photo autorisé : un fichier du stockage interne, hors de la corbeille de Mobil. */
+/** Chemin de photo autorisé : un fichier du stockage interne, hors de la corbeille de Ma Voix Mobile. */
 function trashablePath(p) {
   const s = String(p || '');
   if (!/^\/(sdcard|storage\/emulated\/0)\/.+/.test(s) || s.includes('/../') || s.endsWith('/..') || /[\0\n\r]/.test(s)) {
@@ -220,7 +220,7 @@ async function writeTrashIndex(serial, index) {
   try { await run(['push', tmp, TRASH_INDEX], { serial }); } finally { fs.rmSync(tmp, { force: true }); }
 }
 
-/** Met une photo dans la corbeille de Mobil (dossier Mobil/Corbeille du téléphone) : rien n'est effacé. */
+/** Met une photo dans la corbeille de Ma Voix Mobile (dossier Mobil/Corbeille du téléphone) : rien n'est effacé. */
 async function trashPhoto(serial, remotePath) {
   const src = trashablePath(remotePath);
   const name = path.posix.basename(src);
@@ -271,7 +271,7 @@ async function restoreTrash(serial, name) {
   return dest;
 }
 
-/** Efface pour de bon un fichier de la corbeille de Mobil, et seulement de là. */
+/** Efface pour de bon un fichier de la corbeille de Ma Voix Mobile, et seulement de là. */
 async function purgeTrash(serial, name) {
   const n = trashName(name);
   const f = `${TRASH_DIR}/${n}`;
@@ -300,15 +300,15 @@ function parsePmList(out) {
     .map(l => l.slice(8).trim()).filter(p => APP_PKG_RE.test(p)));
 }
 
-/** Pourquoi une app ne peut pas être désinstallée par Mobil (null si elle le peut). */
+/** Pourquoi une app ne peut pas être désinstallée par Ma Voix Mobile (null si elle le peut). */
 function uninstallRefusal(pkg, userPkgs) {
   if (!APP_PKG_RE.test(String(pkg || ''))) return 'Application inconnue';
-  if (pkg === COMPANION_PKG) return 'Mobil Compagnon ne se désinstalle pas depuis Mobil';
+  if (pkg === COMPANION_PKG) return 'Ma Voix Compagnon ne se désinstalle pas depuis Mobil';
   if (!userPkgs.has(pkg)) return 'Application du système : elle ne peut pas être désinstallée';
   return null;
 }
 
-/** Désinstalle une application installée par l'utilisateur (jamais une app système ni Mobil Compagnon). */
+/** Désinstalle une application installée par l'utilisateur (jamais une app système ni Ma Voix Compagnon). */
 async function uninstallApp(serial, pkg) {
   const userPkgs = parsePmList(await run(['shell', 'pm list packages -3'], { serial }));
   const why = uninstallRefusal(pkg, userPkgs);

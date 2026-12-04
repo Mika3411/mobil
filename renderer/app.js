@@ -447,7 +447,7 @@ function renderApps() {
   }
 }
 
-// Logo de l'app (fourni par Mobil Compagnon), sinon sa première lettre.
+// Logo de l'app (fourni par Ma Voix Compagnon), sinon sa première lettre.
 function appIcon(a) {
   const png = appsState.icons.get(a.pkg);
   if (png) return el('img', { className: 'app-ico', src: `data:image/png;base64,${png}`, alt: '' });
@@ -497,7 +497,7 @@ $('#apps-unshortcut').addEventListener('click', async () => {
   renderApps();
 });
 
-// Désinstaller : confirmation qui nomme les apps ; le PC refuse les apps système et Mobil Compagnon.
+// Désinstaller : confirmation qui nomme les apps ; le PC refuse les apps système et Ma Voix Compagnon.
 $('#apps-uninstall').addEventListener('click', () => {
   const names = appsState.list.filter(a => appsState.sel.has(a.pkg)).map(a => a.label);
   if (!names.length) return;
@@ -561,7 +561,7 @@ api.onAppsState(({ serial, app, running, error }) => {
 });
 window.mobilPager.attach($('#apps-grid'), 'des applications');
 
-// ---------- démarrer Mobil avec Windows (dans « Accessibilité ») ----------
+// ---------- démarrer Ma Voix Mobile avec Windows (dans « Accessibilité ») ----------
 async function renderAutostart() {
   const r = await api.autostartGet();
   const b = $('#autostart');
@@ -569,10 +569,10 @@ async function renderAutostart() {
   b.disabled = !s.available;
   b.setAttribute('aria-pressed', String(s.enabled));
   b.classList.toggle('on', s.enabled);
-  b.textContent = `🚀 Démarrer Mobil avec Windows : ${s.enabled ? 'oui' : 'non'}`;
+  b.textContent = `🚀 Démarrer Ma Voix Mobile avec Windows : ${s.enabled ? 'oui' : 'non'}`;
   $('#autostart-note').textContent = !s.available
-    ? 'Disponible avec le fichier Mobil.exe (pas en mode développement).'
-    : s.enabled ? 'Mobil s’ouvrira tout seul à l’ouverture de ta session Windows.' : 'Touche le bouton pour que Mobil s’ouvre tout seul au démarrage.';
+    ? 'Disponible avec le fichier Ma-Voix-Mobile.exe (pas en mode développement).'
+    : s.enabled ? 'Ma Voix Mobile s’ouvrira tout seul à l’ouverture de ta session Windows.' : 'Touche le bouton pour que Ma Voix Mobile s’ouvre tout seul au démarrage.';
 }
 $('#autostart').addEventListener('click', async () => {
   const on = $('#autostart').getAttribute('aria-pressed') !== 'true';

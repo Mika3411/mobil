@@ -2,7 +2,7 @@
   "name": "mobil",
   "productName": "Mobil",
   "version": "0.7.4",
-  "description": "Utiliser son smartphone Android depuis son PC Windows ou son Mac",
+  "description": "Ma Voix Mobile : utiliser son smartphone Android depuis son PC (famille Ma Voix)",
   "main": "main.js",
   "license": "MIT",
   "scripts": {
@@ -26,7 +26,8 @@
       "toolbar-preload.js",
       "writer-preload.js",
       "src/**",
-      "renderer/**"
+      "renderer/**",
+      "build/icon.png"
     ],
     "extraResources": [
       {
@@ -39,14 +40,17 @@
       }
     ],
     "win": {
-      "target": "portable"
+      "target": "portable",
+      "icon": "build/icon.ico",
+      "artifactName": "Ma-Voix-Mobile-${version}.${ext}"
     },
     "mac": {
       "target": "dmg",
       "category": "public.app-category.utilities",
       "identity": null,
       "hardenedRuntime": false,
-      "artifactName": "Mobil-${version}-mac-${arch}.${ext}"
+      "artifactName": "Ma-Voix-Mobile-${version}-mac-${arch}.${ext}",
+      "icon": "build/icon.png"
     }
   },
   "dependencies": {

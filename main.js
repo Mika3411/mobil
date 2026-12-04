@@ -85,8 +85,9 @@ function createWindow() {
     height: 720,
     minWidth: 980,
     minHeight: 680,
-    title: 'Mobil',
-    backgroundColor: '#0f1115',
+    title: 'Ma Voix Mobile',
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    backgroundColor: '#05070a',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -168,7 +169,7 @@ function contactTarget(id, expectName, raws) {
   if (!name) throw new Error('Contact inconnu');
   const list = Array.isArray(raws) ? raws : [];
   if (!list.length || list.length > 5 || !list.every(r => Number.isSafeInteger(r) && r >= 0)) {
-    throw new Error('Mets à jour Mobil Compagnon pour modifier les contacts');
+    throw new Error('Mets à jour Ma Voix Compagnon pour modifier les contacts');
   }
   // « contactId » et jamais « id » : « id » est le numéro de la requête vers le compagnon.
   return { contactId: id, expectName: name, raws: list };
@@ -178,7 +179,7 @@ handle('contacts:update', (serial, id, expectName, raws, name, numbers) => {
   if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
   return getLink(serial).request('contacts.update', c);
 });
-// Avant de supprimer, Mobil garde une copie du contact dans sa corbeille (restaurable).
+// Avant de supprimer, Ma Voix Mobile garde une copie du contact dans sa corbeille (restaurable).
 handle('contacts:delete', async (serial, id, expectName, raws) => {
   const t = contactTarget(id, expectName, raws);
   const list = await getLink(serial).request('contacts.list', {});
@@ -228,7 +229,7 @@ handle('bt:linked', () => [...links.values()]
   .filter(l => l instanceof BluetoothLink && l.connected)
   .map(l => ({ serial: l.serial, name: (store.phone(l.serial.slice(3)) || {}).name || 'Téléphone', port: l.path })));
 
-// ---------- Autour de moi : Mobil Compagnon sur le même Wi‑Fi ----------
+// ---------- Autour de moi : Ma Voix Compagnon sur le même Wi‑Fi ----------
 const seen = new Map(); // id -> { id, name, host, port, at }
 
 async function scanLan() {
@@ -262,7 +263,7 @@ function connectLan(id) {
     const phone = store.phone(id);
     if (!phone || !phone.key) throw new Error("Ce téléphone n'est pas encore relié à ce PC.");
     const where = seen.get(id) || (phone.lanHost ? { host: phone.lanHost, port: phone.lanPort } : null);
-    if (!where) throw new Error('Téléphone introuvable sur le Wi‑Fi. Ouvre Mobil Compagnon dessus.');
+    if (!where) throw new Error('Téléphone introuvable sur le Wi‑Fi. Ouvre Ma Voix Compagnon dessus.');
     const link = newLanLink(id, where.host, where.port, phone.key);
     try {
       await link.connect();
@@ -311,7 +312,7 @@ handle('net:forget', async id => {
   directChanged();
 });
 
-/** Tout ce qu'on trouve autour : Mobil Compagnon en Wi‑Fi et débogage sans fil déjà associé. */
+/** Tout ce qu'on trouve autour : Ma Voix Compagnon en Wi‑Fi et débogage sans fil déjà associé. */
 handle('nearby:scan', async () => {
   const [lan, mdns] = await Promise.all([
     scanLan().catch(() => []),
@@ -406,7 +407,7 @@ handle('qr:cancel', () => { if (qr) qr.cancel(); qr = null; });
 handle('wifi:discover', async () => (await adb.mdnsServices())
   .filter(s => s.type.startsWith('_adb-tls-connect')));
 
-// ---------- démarrer Mobil avec Windows ----------
+// ---------- démarrer Ma Voix Mobile avec Windows ----------
 // L'exe portable se décompresse dans un dossier temporaire à chaque lancement : c'est le fichier .exe
 // d'origine (PORTABLE_EXECUTABLE_FILE) qu'il faut lancer au démarrage, jamais process.execPath.
 function autostartTarget() {
@@ -422,7 +423,7 @@ handle('autostart:get', () => {
 });
 handle('autostart:set', on => {
   const exe = autostartTarget();
-  if (!exe) throw new Error("Disponible avec Mobil installé (fichier Mobil.exe), pas en mode développement");
+  if (!exe) throw new Error("Disponible avec Ma Voix Mobile installé (fichier Ma-Voix-Mobile.exe), pas en mode développement");
   app.setLoginItemSettings({ openAtLogin: !!on, path: exe, args: [] });
   return !!app.getLoginItemSettings({ path: exe }).openAtLogin;
 });
@@ -619,7 +620,7 @@ handle('toolbar:action', async (key, action) => {
   }
   if (action === 'ring') {
     const l = links.get(serial);
-    if (!l || !l.connected) throw new Error("Faire sonner demande l'app Mobil Compagnon reliée");
+    if (!l || !l.connected) throw new Error("Faire sonner demande l'app Ma Voix Compagnon reliée");
     return l.request('phone.ring');
   }
   if (action === 'stopRing') {
@@ -638,7 +639,7 @@ function openWriter(key) {
   const w = new BrowserWindow({
     width: 720, height: 380, x: area.x + Math.round((area.width - 720) / 2), y: area.y + area.height - 420,
     title: 'Écrire au téléphone', alwaysOnTop: true, minimizable: false, maximizable: false, fullscreenable: false,
-    backgroundColor: '#171a21', autoHideMenuBar: true,
+    backgroundColor: '#10131b', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'writer-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   w.loadFile(path.join(__dirname, 'renderer', 'writer.html'));
@@ -654,7 +655,7 @@ ipcMain.handle('writer:send', async (e, text) => {
     const t = String(text).slice(0, 5000);
     if (!t) throw new Error('Rien à envoyer');
     const serial = key.split('#')[0];
-    // Les accents et emojis passent par le presse-papiers du téléphone (Mobil Compagnon), s'il le permet.
+    // Les accents et emojis passent par le presse-papiers du téléphone (Ma Voix Compagnon), s'il le permet.
     const setClipboard = v => getLink(serial).request('clipboard.set', { text: v });
     const r = await typeText((args, o) => adb.run(args, o), serial, mirror.displayId(key), t, setClipboard);
     return { ok: true, degraded: r.degraded };
@@ -680,7 +681,7 @@ handle('mirror:running', () => mirror.running().filter(k => !k.includes('#')));
 const appsCache = new Map(); // serial -> [{ label, pkg, system }]
 const appsLib = require('./src/apps');
 // Toutes les applications du tiroir (lanceur Android), avec leur vrai nom :
-// Mobil Compagnon (apps.labels) d'abord, puis scrcpy, sinon un nom tiré du paquet.
+// Ma Voix Compagnon (apps.labels) d'abord, puis scrcpy, sinon un nom tiré du paquet.
 async function listAllApps(serial) {
   let pkgs = [];
   try {
@@ -830,7 +831,7 @@ handle('photos:trash', async (serial, photos) => {
   return { moved, failed, folder: adb.TRASH_DIR.replace(/^\/sdcard\//, '') };
 });
 
-// ---------- corbeille : photos (dossier Mobil/Corbeille du téléphone) et contacts (copies gardées par Mobil) ----------
+// ---------- corbeille : photos (dossier Mobil/Corbeille du téléphone) et contacts (copies gardées par Ma Voix Mobile) ----------
 const adbOnly = serial => { if (/^(bt|net):/.test(serial)) throw new Error('La corbeille des photos demande le câble ou le Wi‑Fi adb'); };
 const nameList = names => (Array.isArray(names) ? names : []).slice(0, 500).map(String);
 handle('trash:photos', serial => { adbOnly(serial); return adb.listTrash(serial); });
@@ -965,14 +966,14 @@ handle('apps:shortcut', (serial, pkg, label, iconPng) => {
   const args = app.isPackaged ? `--mobil-app=${pkg}` : `"${app.getAppPath()}" --mobil-app=${pkg}`;
   const ok = shell.writeShortcutLink(lnk, 'create', {
     target: process.execPath, args, icon, iconIndex: 0,
-    description: `Ouvre ${known.label} du téléphone avec Mobil`, cwd: app.isPackaged ? path.dirname(process.execPath) : app.getAppPath(),
+    description: `Ouvre ${known.label} du téléphone avec Ma Voix Mobile`, cwd: app.isPackaged ? path.dirname(process.execPath) : app.getAppPath(),
   });
   if (!ok) throw new Error('Impossible de créer le raccourci');
   return lnk;
 });
 
-/** Raccourcis de Mobil sur le bureau : { paquet: [chemins .lnk] } (seulement ceux qui lancent Mobil). */
-// macOS : un petit fichier « .command » sur le Bureau, qui relance Mobil avec l'app demandée.
+/** Raccourcis de Ma Voix Mobile sur le bureau : { paquet: [chemins .lnk] } (seulement ceux qui lancent Ma Voix Mobile). */
+// macOS : un petit fichier « .command » sur le Bureau, qui relance Ma Voix Mobile avec l'app demandée.
 const MAC_MARK = '# mobil-app=';
 function macLaunchLine(pkg) {
   const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -984,7 +985,7 @@ function macLaunchLine(pkg) {
 }
 function macShortcut(name, pkg, label) {
   const file = path.join(app.getPath('desktop'), `${name}.command`);
-  const body = `#!/bin/sh\n${MAC_MARK}${pkg}\n# Ouvre ${String(label).replace(/[\r\n]/g, ' ')} du téléphone avec Mobil.\n${macLaunchLine(pkg)}\n` +
+  const body = `#!/bin/sh\n${MAC_MARK}${pkg}\n# Ouvre ${String(label).replace(/[\r\n]/g, ' ')} du téléphone avec Ma Voix Mobile.\n${macLaunchLine(pkg)}\n` +
     `osascript -e 'tell application "Terminal" to close (every window whose name contains ".command")' >/dev/null 2>&1 &\n`;
   fs.writeFileSync(file, body, { mode: 0o755 });
   return file;
@@ -1045,7 +1046,7 @@ handle('apps:uninstall', async (serial, pkgs) => {
   return results;
 });
 
-// Une seule fenêtre Mobil : un raccourci lancé pendant que Mobil tourne lui transmet sa demande.
+// Une seule fenêtre Ma Voix Mobile : un raccourci lancé pendant que Ma Voix Mobile tourne lui transmet sa demande.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

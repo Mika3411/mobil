@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:">
-  <title>Mobil</title>
+  <title>Ma Voix Mobile</title>
   <link rel="stylesheet" href="style.css">
   <script src="ui-size.js"></script>
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand"><span class="logo">▣</span> Mobil</div>
+    <div class="brand"><img class="logo" src="logo.png" alt=""> Ma Voix Mobile</div>
 
     <h3>Mes appareils</h3>
     <ul id="device-list" class="device-list"></ul>
@@ -28,7 +28,7 @@
       <div class="empty-phone">📱</div>
       <h1>Relie ton téléphone</h1>
       <ol>
-        <li>Installe et ouvre <strong>Mobil Compagnon</strong> sur ton téléphone.</li>
+        <li>Installe et ouvre <strong>Ma Voix Compagnon</strong> sur ton téléphone.</li>
         <li>Mets le téléphone sur le même Wi‑Fi que ce PC.</li>
         <li>Clique ci-dessous : ton téléphone apparaît, il suffit de le choisir.</li>
       </ol>
@@ -72,10 +72,10 @@
         <span class="link-status" id="link-status" title="App compagnon">○ Compagnon</span>
       </nav>
 
-      <p id="direct-note" class="muted small direct-note" hidden>Relié sans fil par Mobil Compagnon : messages, appels, notifications et photos. Pour voir l'écran et les fichiers, relie aussi le téléphone par câble ou par « Autres méthodes ».</p>
+      <p id="direct-note" class="muted small direct-note" hidden>Relié sans fil par Ma Voix Compagnon : messages, appels, notifications et photos. Pour voir l'écran et les fichiers, relie aussi le téléphone par câble ou par « Autres méthodes ».</p>
 
       <div id="link-banner" class="link-banner" hidden>
-        <p id="link-msg">Ces fonctions utilisent l'app Mobil Compagnon sur le téléphone.</p>
+        <p id="link-msg">Ces fonctions utilisent l'app Ma Voix Compagnon sur le téléphone.</p>
         <button id="link-connect" class="primary">Relier le téléphone</button>
       </div>
 
@@ -241,17 +241,17 @@
         <div id="pair-code" class="pair-code">··· ···</div>
         <p id="pair-msg" class="muted">Connexion au téléphone…</p>
         <button id="pair-cancel">Annuler</button>
-        <button class="help-link" data-help="nearby" aria-label="Aide pour relier avec Mobil Compagnon">❓ Ça ne marche pas ?</button>
+        <button class="help-link" data-help="nearby" aria-label="Aide pour relier avec Ma Voix Compagnon">❓ Ça ne marche pas ?</button>
       </div>
       <details class="get-app">
-        <summary>Mobil Compagnon n'est pas encore sur le téléphone ?</summary>
+        <summary>Ma Voix Compagnon n'est pas encore sur le téléphone ?</summary>
         <div class="qr-wrap">
           <div class="qr-box small-qr"><img id="dl-qr" alt="QR code de téléchargement"></div>
           <div>
             <p>Scanne ce code avec l'appareil photo du téléphone pour télécharger l'app, puis ouvre-la.</p>
             <p class="muted small">Android demandera d'autoriser l'installation depuis le navigateur : c'est normal pour une app hors Play Store.</p>
             <p class="muted small" id="dl-url"></p>
-            <p class="muted small">Ou branche le téléphone une fois en USB (onglet Câble) : Mobil installe l'app tout seul.</p>
+            <p class="muted small">Ou branche le téléphone une fois en USB (onglet Câble) : Ma Voix Mobile installe l'app tout seul.</p>
           </div>
         </div>
       </details>
@@ -322,8 +322,8 @@
     <section class="conn" data-conn-pane="bt" hidden>
       <p><strong>Sans câble ni Wi‑Fi.</strong> Messages, appels, notifications et sonnerie. L'écran et les fichiers demandent le câble ou le Wi‑Fi (le Bluetooth est trop lent pour la vidéo).</p>
       <ol class="steps">
-        <li>Relie ce téléphone <strong>une fois</strong> par câble ou Wi‑Fi : Mobil récupère sa clé de liaison.</li>
-        <li>Dans l'app Mobil Compagnon du téléphone, appuie sur « Activer la liaison Bluetooth ».</li>
+        <li>Relie ce téléphone <strong>une fois</strong> par câble ou Wi‑Fi : Ma Voix Mobile récupère sa clé de liaison.</li>
+        <li>Dans l'app Ma Voix Compagnon du téléphone, appuie sur « Activer la liaison Bluetooth ».</li>
         <li>Appaire le téléphone dans Windows : Paramètres › Bluetooth et appareils › Ajouter un appareil.</li>
         <li>Si aucun port n'apparaît ci-dessous : Paramètres Bluetooth › Plus d'options › Ports COM › Ajouter › Sortant › choisis le téléphone et le service « Mobil ».</li>
       </ol>
@@ -389,7 +389,7 @@
       </div>
     </div>
     <h3>Démarrage</h3>
-    <button id="autostart" class="autostart" aria-pressed="false" aria-label="Démarrer Mobil avec Windows">🚀 Démarrer Mobil avec Windows : non</button>
+    <button id="autostart" class="autostart" aria-pressed="false" aria-label="Démarrer Ma Voix Mobile avec Windows">🚀 Démarrer Ma Voix Mobile avec Windows : non</button>
     <p id="autostart-note" class="muted small"></p>
     <button id="a11y-ok" class="primary big">Terminé</button>
   </dialog>
@@ -462,7 +462,7 @@
       <button data-ph="usb" aria-label="Aide pour relier par câble USB">🔌 Par câble USB<small>Le plus simple, toutes les fonctions</small></button>
       <button data-ph="qr" aria-label="Aide pour relier en Wi-Fi avec un QR code">▦ En Wi‑Fi avec un QR code<small>Sans câble, Android 11 et plus</small></button>
       <button data-ph="wifi" aria-label="Aide pour relier en Wi-Fi avec un code">📶 En Wi‑Fi avec un code<small>Sans câble, Android 11 et plus</small></button>
-      <button data-ph="nearby" aria-label="Aide pour relier avec Mobil Compagnon">📱 Avec Mobil Compagnon<small>Messages, appels, photos sans câble</small></button>
+      <button data-ph="nearby" aria-label="Aide pour relier avec Ma Voix Compagnon">📱 Avec Ma Voix Compagnon<small>Messages, appels, photos sans câble</small></button>
     </div>
     <div id="ph-step" class="ph-step" hidden>
       <div id="ph-icon" class="ph-icon" aria-hidden="true"></div>

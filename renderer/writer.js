@@ -20,7 +20,7 @@ async function send() {
   $('#send').disabled = false;
   if (!r.ok) { say(r.error, 'err'); return; }
   text.value = '';
-  say(r.degraded ? '✓ Envoyé, mais sans les accents (mets à jour Mobil Compagnon pour les garder)' : '✓ Envoyé au téléphone', 'ok');
+  say(r.degraded ? '✓ Envoyé, mais sans les accents (mets à jour Ma Voix Compagnon pour les garder)' : '✓ Envoyé au téléphone', 'ok');
   text.focus();
 }
 

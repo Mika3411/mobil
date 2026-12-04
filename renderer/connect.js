@@ -100,7 +100,7 @@ function renderNearby({ phones, adb }) {
       el('div', { className: 'phone-ico', textContent: '📱' }),
       el('div', { className: 'grow' },
         el('div', { className: 'title', textContent: p.name }),
-        el('div', { className: 'sub', textContent: p.known ? 'Déjà relié à ce PC · Wi‑Fi' : 'Mobil Compagnon · Wi‑Fi' })),
+        el('div', { className: 'sub', textContent: p.known ? 'Déjà relié à ce PC · Wi‑Fi' : 'Ma Voix Compagnon · Wi‑Fi' })),
       btn));
   }
   for (const svc of adb) {
@@ -121,7 +121,7 @@ function renderNearby({ phones, adb }) {
   if (!ul.children.length) {
     ul.append(el('li', { className: 'muted searching' },
       el('span', { className: 'spinner' }),
-      el('span', { textContent: 'Recherche… Ouvre Mobil Compagnon sur ton téléphone, connecté au même Wi‑Fi que ce PC.' })));
+      el('span', { textContent: 'Recherche… Ouvre Ma Voix Compagnon sur ton téléphone, connecté au même Wi‑Fi que ce PC.' })));
   }
 }
 
@@ -257,7 +257,7 @@ async function loadBt() {
   msg.textContent = '';
   const avail = await api.btAvailable();
   if (!avail.ok || !avail.data) {
-    msg.textContent = "Le Bluetooth n'est pas disponible dans cette version de Mobil.";
+    msg.textContent = "Le Bluetooth n'est pas disponible dans cette version de Ma Voix Mobile.";
     $('#bt-connect').disabled = true;
     return;
   }
