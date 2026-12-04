@@ -15,6 +15,17 @@ const QRCode = require('qrcode');
 
 const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
 
+// Modes de connexion proposés. Pour l'instant : câble USB, puis Wi‑Fi développeur seulement après le câble
+// (« Passer en Wi‑Fi » et reconnexion automatique aux adresses adb déjà connues).
+// Désactivés mais conservés (repasser à true ici et dans renderer/modes.js pour les réactiver) :
+//  - wifiPair : association sans fil Android 11+ avec code (device:pair, wifi:discover) ou QR code (qr:*) ;
+//  - lan : « Autour de moi », liaison Wi‑Fi directe avec Ma Voix Compagnon (src/lan.js) ;
+//  - bluetooth : liaison Bluetooth avec Ma Voix Compagnon (src/bluetooth.js).
+const MODES = Object.freeze({ usb: true, wifiAdb: true, wifiPair: false, lan: false, bluetooth: false });
+function requireMode(name, label) {
+  if (!MODES[name]) throw new Error(`${label} est désactivé dans cette version de Ma Voix Mobile.`);
+}
+
 const exe = process.platform === 'win32' ? '.exe' : '';
 
 // Cherche adb/scrcpy : dans l'app empaquetée, puis dans vendor/, sinon dans le PATH.
@@ -130,7 +141,7 @@ const rememberAdbHost = out => {
 };
 handle('device:wifi', async serial => rememberAdbHost(await adb.switchToWifi(serial)));
 handle('device:connect', async host => rememberAdbHost(await adb.connect(host)));
-handle('device:pair', (host, code) => adb.pair(host, code));
+handle('device:pair', (host, code) => { requireMode('wifiPair', "L'association sans fil avec un code"); return adb.pair(host, code); });
 let manualDisconnectAt = 0;
 handle('device:disconnect', serial => { store.removeAdbHost(serial); manualDisconnectAt = Date.now(); return adb.disconnect(serial); });
 handle('device:key', (serial, name) => adb.key(serial, name));
@@ -200,11 +211,12 @@ handle('companion:request', (serial, cmd, params) => {
   return getLink(serial).request(cmd, params || {});
 });
 // ---------- Bluetooth ----------
-handle('bt:available', () => bluetooth.available());
-handle('bt:ports', () => bluetooth.listPorts());
+handle('bt:available', () => MODES.bluetooth && bluetooth.available());
+handle('bt:ports', () => { requireMode('bluetooth', 'Le Bluetooth'); return bluetooth.listPorts(); });
 handle('bt:phones', () => store.phones());
 handle('bt:forget', id => { store.forget(id); return store.phones(); });
 handle('bt:connect', async (phoneId, portPath) => {
+  requireMode('bluetooth', 'Le Bluetooth');
   const phone = store.phone(phoneId);
   if (!phone) throw new Error('Téléphone inconnu : relie-le d\'abord une fois par câble ou Wi‑Fi.');
   if (!/^[\w./\\:-]+$/.test(portPath || '')) throw new Error('Port invalide');
@@ -257,6 +269,7 @@ const connecting = new Map(); // id -> promise
 
 /** Reconnexion à un téléphone déjà relié à ce PC. */
 function connectLan(id) {
+  if (!MODES.lan) return Promise.reject(new Error('La liaison « Autour de moi » est désactivée dans cette version de Ma Voix Mobile.'));
   if (connecting.has(id)) return connecting.get(id);
   const p = (async () => {
     const existing = links.get(`net:${id}`);
@@ -283,6 +296,7 @@ function connectLan(id) {
 
 let pairing = null;
 handle('net:pair', async id => {
+  requireMode('lan', 'La liaison « Autour de moi »');
   const where = seen.get(id);
   if (!where) throw new Error('Téléphone introuvable : relance la recherche.');
   if (pairing) { pairing.close(); pairing = null; }
@@ -316,8 +330,8 @@ handle('net:forget', async id => {
 /** Tout ce qu'on trouve autour : Ma Voix Compagnon en Wi‑Fi et débogage sans fil déjà associé. */
 handle('nearby:scan', async () => {
   const [lan, mdns] = await Promise.all([
-    scanLan().catch(() => []),
-    adb.mdnsServices().catch(() => []),
+    MODES.lan ? scanLan().catch(() => []) : [],
+    MODES.wifiPair ? adb.mdnsServices().catch(() => []) : [],
   ]);
   const viaAdb = new Set(adbPhones.values());
   const phones = lan.map(p => {
@@ -343,7 +357,8 @@ async function reconnectAdbWifi() {
   const hosts = store.adbHosts();
   // Débogage sans fil (Android 11+) déjà associé : le port change à chaque fois, on le retrouve sur le réseau.
   // (sauf juste après une déconnexion volontaire, pour ne pas reconnecter aussitôt)
-  if (Date.now() - manualDisconnectAt > 10 * 60000) try {
+  // (seulement si l'association sans fil est active : sinon, uniquement les adresses obtenues après le câble)
+  if (MODES.wifiPair && Date.now() - manualDisconnectAt > 10 * 60000) try {
     for (const svc of await adb.mdnsServices()) {
       if (svc.type.startsWith('_adb-tls-connect') && !hosts.includes(svc.address)) hosts.push(svc.address);
     }
@@ -359,7 +374,10 @@ async function reconnectAdbWifi() {
 }
 
 async function autoConnect() {
-  reconnectAdbWifi().catch(() => {});
+  if (MODES.wifiAdb) reconnectAdbWifi().catch(() => {});
+  // Reconnexion Wi‑Fi directe (Ma Voix Compagnon) seulement si « Autour de moi » est actif.
+  // (Le Bluetooth ne se reconnecte jamais tout seul : il faut le choisir dans « Ajouter un téléphone ».)
+  if (!MODES.lan) return;
   await scanLan().catch(() => []);
   const viaAdb = new Set(adbPhones.values());
   for (const p of store.phones()) {
@@ -377,7 +395,7 @@ async function autoConnect() {
 }
 
 handle('direct:linked', () => [...links.values()]
-  .filter(l => l.connected && (l instanceof BluetoothLink || l instanceof LanLink))
+  .filter(l => l.connected && ((MODES.bluetooth && l instanceof BluetoothLink) || (MODES.lan && l instanceof LanLink)))
   .map(l => {
     const bt = l instanceof BluetoothLink;
     const id = l.serial.slice(bt ? 3 : 4);
@@ -394,6 +412,7 @@ handle('app:downloadQr', async () => ({
 // ---------- Wi‑Fi : QR code et découverte ----------
 let qr = null;
 handle('qr:start', async () => {
+  requireMode('wifiPair', "L'association par QR code");
   if (qr) qr.cancel();
   const session = new QrPairing();
   qr = session;
@@ -405,7 +424,7 @@ handle('qr:start', async () => {
   return { dataUrl, name: session.name };
 });
 handle('qr:cancel', () => { if (qr) qr.cancel(); qr = null; });
-handle('wifi:discover', async () => (await adb.mdnsServices())
+handle('wifi:discover', async () => (MODES.wifiPair ? await adb.mdnsServices() : [])
   .filter(s => s.type.startsWith('_adb-tls-connect')));
 
 // ---------- démarrer Ma Voix Mobile avec Windows ----------

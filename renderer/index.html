@@ -28,9 +28,9 @@
       <div class="empty-phone">📱</div>
       <h1>Relie ton téléphone</h1>
       <ol>
-        <li>Installe et ouvre <strong>Ma Voix Compagnon</strong> sur ton téléphone.</li>
-        <li>Mets le téléphone sur le même Wi‑Fi que ce PC.</li>
-        <li>Clique ci-dessous : ton téléphone apparaît, il suffit de le choisir.</li>
+        <li>Sur le téléphone, active les <strong>options pour les développeurs</strong> puis « Débogage USB ».</li>
+        <li>Branche le téléphone au PC avec un <strong>câble USB</strong> et appuie sur « Autoriser ».</li>
+        <li>Ensuite, tu peux <strong>passer en Wi‑Fi</strong> et débrancher le câble.</li>
       </ol>
       <button id="btn-add-empty" class="primary" aria-label="Ajouter un téléphone">＋ Ajouter un téléphone</button>
       <button class="help-btn big-help" data-help="" aria-label="Aide à l'appairage">❓ Aide pour relier le téléphone</button>
@@ -234,7 +234,7 @@
       <button class="help-btn" data-help="" aria-label="Aide à l'appairage">❓ Aide</button>
       <button id="add-close" class="x" title="Fermer" aria-label="Fermer">✕</button>
     </div>
-    <section class="conn" data-conn-pane="nearby">
+    <section class="conn" data-conn-pane="nearby" hidden>
       <ul id="nearby-list" class="list nearby"></ul>
       <div id="pair-box" class="pair-box" hidden>
         <p>Relier <strong id="pair-name">le téléphone</strong></p>
@@ -259,10 +259,11 @@
     </section>
 
     <nav class="tabs conn-tabs" id="conn-tabs" hidden>
-      <button class="tab" data-conn="nearby" aria-label="Autour">📡 Autour</button>
       <button class="tab" data-conn="usb" aria-label="Câble">🔌 Câble</button>
       <button class="tab" data-conn="wifi" aria-label="Wifi">📶 Wi‑Fi</button>
       <button class="tab" data-conn="qr" aria-label="QR code">▦ QR code</button>
+      <!-- Désactivés pour l'instant (voir renderer/modes.js) : Wi‑Fi avec code, QR code, Autour de moi et Bluetooth. -->
+      <button class="tab" data-conn="nearby" aria-label="Autour">📡 Autour</button>
       <button class="tab" data-conn="bt" aria-label="Bluetooth">ᛒ Bluetooth</button>
     </nav>
 
@@ -274,6 +275,7 @@
         <li>Branche le câble USB et appuie sur « Autoriser » sur le téléphone.</li>
       </ol>
       <p class="muted small">Le téléphone apparaît tout seul dans la liste à gauche.</p>
+      <p><strong>Ensuite, sans câble :</strong> sur la page du téléphone, touche « 📶 Passer en Wi‑Fi » (même Wi‑Fi que le PC), puis débranche le câble. Ma Voix Mobile se reconnecte tout seul en Wi‑Fi les fois suivantes.</p>
       <button class="help-link" data-help="usb" aria-label="Aide pour relier par câble">❓ Ça ne marche pas ?</button>
     </section>
 
@@ -493,6 +495,7 @@
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
+  <script src="modes.js"></script>
   <script src="pager.js"></script>
   <script src="dwell.js"></script>
   <script src="app.js"></script>

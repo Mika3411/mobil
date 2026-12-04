@@ -1,14 +1,26 @@
-// Fenêtre « Ajouter un téléphone » : d'abord la recherche automatique autour du PC,
-// puis, repliées, les autres méthodes (câble, code, QR code, Bluetooth).
+// Fenêtre « Ajouter un téléphone » : pour l'instant le câble USB seulement (le Wi‑Fi se fait ensuite,
+// avec « Passer en Wi‑Fi »). Wi‑Fi avec code, QR code, « Autour de moi » et Bluetooth n'apparaissent
+// que s'ils sont activés dans window.MOBIL_MODES (renderer/modes.js).
 // Utilise api, $, el, toast, call, state et refreshDevices définis dans app.js.
 
 const dlg = $('#add-dialog');
-let connTab = 'nearby';
+const MODES = window.MOBIL_MODES || { usb: true, wifiAdb: true, wifiPair: false, lan: false, bluetooth: false };
+const DEFAULT_CONN = MODES.lan ? 'nearby' : 'usb';
+let connTab = DEFAULT_CONN;
+
+// Onglets des modes désactivés : cachés (le code reste, pour pouvoir les réactiver).
+{
+  const off = { nearby: !MODES.lan, bt: !MODES.bluetooth, usb: !MODES.usb, wifi: !MODES.wifiPair, qr: !MODES.wifiPair };
+  document.querySelectorAll('[data-conn]').forEach(b => { if (off[b.dataset.conn]) b.hidden = true; });
+}
+// Un seul onglet visible : pas besoin de la barre d'onglets.
+const singleConn = [...document.querySelectorAll('[data-conn]')].filter(b => !b.hidden).length < 2;
 
 function openAdd(tab) {
   if (!dlg.open) dlg.showModal();
-  const t = tab || 'nearby';
-  $('#conn-tabs').hidden = t === 'nearby';
+  let t = tab || DEFAULT_CONN;
+  if ((t === 'nearby' && !MODES.lan) || (t === 'bt' && !MODES.bluetooth) || ((t === 'wifi' || t === 'qr') && !MODES.wifiPair)) t = 'usb';
+  $('#conn-tabs').hidden = t === 'nearby' || singleConn;
   $('#more-methods').hidden = t !== 'nearby';
   showConn(t);
 }

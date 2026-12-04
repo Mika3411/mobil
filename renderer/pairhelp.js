@@ -12,8 +12,8 @@
   const TROUBLE = { icon: '🛠️', title: 'Ça ne marche pas ?', items: [
     'Câble : utilise un câble qui transfère les données (pas seulement la charge), branché directement au PC.',
     'Sur le téléphone, choisis le mode USB « Transfert de fichiers » dans la notification USB.',
-    'Désactive puis réactive « Débogage USB » ou « Débogage sans fil », puis rebranche.',
-    'Wi‑Fi : le PC et le téléphone doivent être sur le même réseau Wi‑Fi ; autorise Ma Voix Mobile dans le pare-feu Windows si Windows le demande.',
+    'Désactive puis réactive « Débogage USB », puis rebranche.',
+    'Passer en Wi‑Fi : le PC et le téléphone doivent être sur le même réseau Wi‑Fi ; autorise Ma Voix Mobile dans le pare-feu Windows si Windows le demande.',
   ] };
   const GUIDES = {
     usb: { label: '🔌 Par câble USB', steps: [
@@ -27,6 +27,11 @@
         'Sur le téléphone, une fenêtre « Autoriser le débogage USB ? » apparaît.',
         'Coche « Toujours autoriser depuis cet ordinateur » puis touche « Autoriser ».',
       ], check: true },
+      { icon: '📶', title: 'Ensuite, sans câble (facultatif)', items: [
+        'Le téléphone et le PC doivent être sur le même Wi‑Fi.',
+        'Câble branché, touche « Passer en Wi‑Fi » sur la page du téléphone dans Ma Voix Mobile.',
+        'Tu peux alors débrancher le câble : Ma Voix Mobile se reconnecte tout seul en Wi‑Fi les fois suivantes.',
+      ] },
       TROUBLE,
     ] },
     wifi: { label: '📶 En Wi‑Fi avec un code', steps: [
@@ -76,6 +81,20 @@
     ] },
   };
 
+  // Guide « Avec Ma Voix Compagnon » (Autour de moi / Bluetooth) : caché tant que ces modes sont désactivés.
+  const MODES = window.MOBIL_MODES || {};
+  if (!MODES.lan && !MODES.bluetooth) {
+    delete GUIDES.nearby;
+    document.querySelectorAll('[data-ph="nearby"], [data-help="nearby"]').forEach(b => { b.hidden = true; });
+  }
+  // Guides Wi‑Fi avec code et QR code : cachés tant que l'association sans fil est désactivée.
+  if (!MODES.wifiPair) {
+    for (const k of ['wifi', 'qr']) {
+      delete GUIDES[k];
+      document.querySelectorAll(`[data-ph="${k}"], [data-help="${k}"]`).forEach(b => { b.hidden = true; });
+    }
+  }
+
   const dlg = $('#pair-help');
   let guide = null, step = 0, poll = 0;
 
@@ -119,7 +138,9 @@
   }
 
   function open(which) {
-    guide = which && GUIDES[which] ? GUIDES[which] : null;
+    // Une seule méthode proposée : on ouvre directement son guide.
+    const only = Object.keys(GUIDES).length === 1 ? Object.values(GUIDES)[0] : null;
+    guide = which && GUIDES[which] ? GUIDES[which] : only;
     step = 0;
     if (!dlg.open) dlg.showModal();
     render();
