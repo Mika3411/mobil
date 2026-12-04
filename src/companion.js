@@ -99,7 +99,7 @@ class LinkBase extends EventEmitter {
 
 /** Liaison par adb (câble USB ou Wi‑Fi). */
 // versionCode de android/app/build.gradle.kts : à garder identique.
-const COMPANION_VERSION = 7;
+const COMPANION_VERSION = 8;
 
 function parseVersionCode(dumpsys) {
   const m = /versionCode=(\d+)/.exec(dumpsys || '');

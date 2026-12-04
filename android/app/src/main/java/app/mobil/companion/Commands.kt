@@ -49,6 +49,7 @@ class Commands(private val ctx: Context) {
         "notif.reply" -> NotifListener.reply(req.getString("key"), req.getString("text"))
         "notif.action" -> NotifListener.action(req.getString("key"), req.getInt("index"))
         "contacts.list" -> contacts()
+        "contacts.debug" -> contactsDebug(req.getLong("id"), req.optLong("raw", -1))
         "contacts.add" -> contactAdd(req.getString("name"), strings(req.optJSONArray("numbers")))
         "contacts.update" -> contactUpdate(req.getLong("id"), req.getString("expectName"), longs(req.optJSONArray("raws")),
             req.getString("name"), strings(req.optJSONArray("numbers")))
@@ -191,6 +192,44 @@ class Commands(private val ctx: Context) {
             require(ok) { "Sécurité : la fiche $raw ne correspond pas à « $expectName », rien n'a été changé" }
         }
         return raws
+    }
+
+    /** Diagnostic en lecture seule : ce que voit vraiment le carnet d'adresses pour un contact. */
+    fun contactsDebug(id: Long, raw: Long): JSONObject {
+        val out = JSONObject()
+        fun dump(uri: Uri, proj: Array<String>, sel: String?, args: Array<String>?, limit: Int = 10): JSONArray {
+            val a = JSONArray()
+            try {
+                ctx.contentResolver.query(uri, proj, sel, args, null)?.use { c ->
+                    a.put(JSONObject().put("count", c.count))
+                    var n = 0
+                    while (c.moveToNext() && n++ < limit) {
+                        val row = JSONObject()
+                        for (i in proj.indices) row.put(proj[i], c.getString(i) ?: JSONObject.NULL)
+                        a.put(row)
+                    }
+                } ?: a.put("null cursor")
+            } catch (e: Exception) { a.put("error: " + e.message) }
+            return a
+        }
+        val rc = ContactsContract.RawContacts.CONTENT_URI
+        val rcProj = arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.CONTACT_ID,
+            ContactsContract.RawContacts.DELETED, ContactsContract.RawContacts.ACCOUNT_TYPE,
+            ContactsContract.RawContacts.DISPLAY_NAME_PRIMARY)
+        out.put("rawUri", rc.toString())
+        out.put("byContactId", dump(rc, rcProj, ContactsContract.RawContacts.CONTACT_ID + "=?", arrayOf(id.toString())))
+        out.put("byContactIdNotDeleted", dump(rc, rcProj,
+            ContactsContract.RawContacts.CONTACT_ID + "=? AND " + ContactsContract.RawContacts.DELETED + "=0", arrayOf(id.toString())))
+        if (raw >= 0) {
+            out.put("byRawId", dump(rc, rcProj, ContactsContract.RawContacts._ID + "=?", arrayOf(raw.toString())))
+            out.put("byRawUri", dump(ContentUris.withAppendedId(rc, raw), rcProj, null, null))
+        }
+        out.put("noSelectionFirstRows", dump(rc, rcProj, null, null, 3))
+        out.put("entity", dump(ContactsContract.RawContactsEntity.CONTENT_URI,
+            arrayOf(ContactsContract.RawContactsEntity._ID, ContactsContract.RawContactsEntity.CONTACT_ID,
+                ContactsContract.RawContactsEntity.DELETED, ContactsContract.RawContactsEntity.MIMETYPE),
+            ContactsContract.RawContactsEntity.CONTACT_ID + "=?", arrayOf(id.toString())))
+        return out
     }
 
     private fun needWrite() {
