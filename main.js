@@ -160,13 +160,17 @@ handle('contacts:add', (serial, name, numbers) => {
   if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
   return getLink(serial).request('contacts.add', c);
 });
+// Modifier et supprimer sont coupés : sur le Galaxy S24, une suppression a effacé un autre contact.
+const CONTACT_EDIT_DISABLED = true;
 handle('contacts:update', (serial, id, name, numbers) => {
+  if (CONTACT_EDIT_DISABLED) throw new Error('Désactivé temporairement');
   if (!Number.isInteger(id) || id < 0) throw new Error('Contact inconnu');
   const c = { id, name: cleanName(name), numbers: cleanNumbers(numbers) };
   if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
   return getLink(serial).request('contacts.update', c);
 });
 handle('contacts:delete', (serial, id) => {
+  if (CONTACT_EDIT_DISABLED) throw new Error('Désactivé temporairement');
   if (!Number.isInteger(id) || id < 0) throw new Error('Contact inconnu');
   return getLink(serial).request('contacts.delete', { id });
 });

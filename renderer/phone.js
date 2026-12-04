@@ -430,6 +430,18 @@ function openContactEdit(c) {
   $('#ce-name').value = c ? c.name : '';
   $('#ce-numbers').replaceChildren(...((c && c.numbers.length ? c.numbers : ['']).map(numberRow)));
   for (const id of ['#ce-call', '#ce-sms', '#ce-delete']) $(id).hidden = !c || (id !== '#ce-delete' && !c.numbers.length);
+  // Modifier et supprimer sont désactivés : sur le Galaxy S24, une suppression a effacé un autre contact
+  // (bug en cours de correction). Une fiche existante se consulte seulement ; ajouter reste possible.
+  $('#ce-delete').hidden = true;
+  const readOnly = !!c;
+  $('#ce-save').hidden = readOnly;
+  $('#ce-add-number').hidden = readOnly;
+  $('#ce-name').readOnly = readOnly;
+  for (const row of $('#ce-numbers').children) {
+    row.querySelector('input').readOnly = readOnly;
+    row.querySelector('button').hidden = readOnly;
+  }
+  if (readOnly) $('#ce-title').textContent = 'Fiche du contact (modification bientôt de retour)';
   $('#ce-actions').hidden = false;
   $('#ce-confirm').hidden = true;
   const dlg = $('#contact-edit');
