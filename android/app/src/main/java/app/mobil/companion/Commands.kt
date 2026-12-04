@@ -50,8 +50,9 @@ class Commands(private val ctx: Context) {
         "notif.action" -> NotifListener.action(req.getString("key"), req.getInt("index"))
         "contacts.list" -> contacts()
         "contacts.add" -> contactAdd(req.getString("name"), strings(req.optJSONArray("numbers")))
-        "contacts.update" -> contactUpdate(req.getLong("id"), req.getString("name"), strings(req.optJSONArray("numbers")))
-        "contacts.delete" -> contactDelete(req.getLong("id"))
+        "contacts.update" -> contactUpdate(req.getLong("id"), req.getString("expectName"), longs(req.optJSONArray("raws")),
+            req.getString("name"), strings(req.optJSONArray("numbers")))
+        "contacts.delete" -> contactDelete(req.getLong("id"), req.getString("expectName"), longs(req.optJSONArray("raws")))
         "photos.list" -> photos(req.optInt("limit", 60), req.optInt("offset", 0))
         "photos.thumb" -> thumb(req.getLong("photoId"), req.optInt("size", 256))
         "phone.ring" -> ring(true)
@@ -124,6 +125,7 @@ class Commands(private val ctx: Context) {
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                 ContactsContract.CommonDataKinds.Phone.NUMBER,
                 ContactsContract.CommonDataKinds.Phone.STARRED,
+                ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID,
             ),
             null, null,
             ContactsContract.CommonDataKinds.Phone.STARRED + " DESC, " +
@@ -135,8 +137,13 @@ class Commands(private val ctx: Context) {
                 if (number.isEmpty()) continue
                 val o = byId.getOrPut(id) {
                     JSONObject().put("id", id).put("name", c.getString(1) ?: number)
-                        .put("starred", c.getInt(3) == 1).put("numbers", JSONArray())
+                        .put("starred", c.getInt(3) == 1).put("numbers", JSONArray()).put("raws", JSONArray())
                 }
+                val raws = o.getJSONArray("raws")
+                val raw = c.getLong(4)
+                var known = false
+                for (i in 0 until raws.length()) if (raws.getLong(i) == raw) known = true
+                if (!known) raws.put(raw)
                 val nums = o.getJSONArray("numbers")
                 val norm = number.replace(Regex("[\\s.-]"), "")
                 var dup = false
@@ -151,6 +158,38 @@ class Commands(private val ctx: Context) {
     private fun strings(a: JSONArray?): List<String> {
         if (a == null) return emptyList()
         return (0 until a.length()).map { a.getString(it).trim() }.filter { it.isNotEmpty() }
+    }
+
+    private fun longs(a: JSONArray?): List<Long> {
+        if (a == null) return emptyList()
+        return (0 until a.length()).map { a.getLong(it) }
+    }
+
+    /**
+     * Sécurité : avant toute modification, on relit chaque fiche brute une par une et on vérifie
+     * qu'elle appartient bien au contact attendu (même identifiant, même nom, pas déjà supprimée).
+     * Si quoi que ce soit ne correspond pas, on ne touche à rien.
+     */
+    private fun verifiedRaws(contactId: Long, expectName: String, raws: List<Long>): List<Long> {
+        require(raws.isNotEmpty() && raws.size <= 5) { "Contact à vérifier : liste de fiches invalide" }
+        val listed = rawIds(contactId).toSet()
+        for (raw in raws) {
+            require(raw in listed) { "Sécurité : la fiche $raw n'appartient pas à ce contact, rien n'a été changé" }
+            var ok = false
+            ctx.contentResolver.query(
+                ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, raw),
+                arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.CONTACT_ID,
+                    ContactsContract.RawContacts.DISPLAY_NAME_PRIMARY, ContactsContract.RawContacts.DELETED),
+                null, null, null,
+            )?.use { c ->
+                if (c.count == 1 && c.moveToFirst()) {
+                    ok = c.getLong(0) == raw && c.getLong(1) == contactId && c.getInt(3) == 0 &&
+                        (c.getString(2) ?: "").trim() == expectName.trim()
+                }
+            }
+            require(ok) { "Sécurité : la fiche $raw ne correspond pas à « $expectName », rien n'a été changé" }
+        }
+        return raws
     }
 
     private fun needWrite() {
@@ -190,7 +229,7 @@ class Commands(private val ctx: Context) {
         ctx.contentResolver.query(ContactsContract.RawContacts.CONTENT_URI, arrayOf(ContactsContract.RawContacts.CONTACT_ID),
             ContactsContract.RawContacts._ID + "=?", arrayOf(rawId.toString()), null)?.use { if (it.moveToFirst()) contactId = it.getLong(0) }
         synchronized(nameCache) { nameCache.clear() }
-        return JSONObject().put("id", contactId)
+        return JSONObject().put("id", contactId).put("raw", rawId)
     }
 
     private fun rawIds(contactId: Long): List<Long> {
@@ -198,14 +237,15 @@ class Commands(private val ctx: Context) {
         ctx.contentResolver.query(ContactsContract.RawContacts.CONTENT_URI, arrayOf(ContactsContract.RawContacts._ID),
             ContactsContract.RawContacts.CONTACT_ID + "=? AND " + ContactsContract.RawContacts.DELETED + "=0",
             arrayOf(contactId.toString()), null)?.use { while (it.moveToNext()) ids.add(it.getLong(0)) }
+        // Garde-fou : un contact n'a jamais des dizaines de fiches ; si c'est le cas, la requête a été mal comprise.
+        require(ids.size <= 5) { "Sécurité : réponse inattendue du carnet d'adresses, rien n'a été changé" }
         return ids
     }
 
     /** Change le nom et remplace la liste des numéros d'un contact. */
-    fun contactUpdate(id: Long, name: String, numbers: List<String>): Boolean {
+    fun contactUpdate(id: Long, expectName: String, expectRaws: List<Long>, name: String, numbers: List<String>): Boolean {
         needWrite()
-        val raws = rawIds(id)
-        require(raws.isNotEmpty()) { "Contact introuvable" }
+        val raws = verifiedRaws(id, expectName, expectRaws)
         val sel = ContactsContract.Data.RAW_CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + "=?"
         val ops = ArrayList<ContentProviderOperation>()
         for (raw in raws) {
@@ -227,15 +267,17 @@ class Commands(private val ctx: Context) {
     }
 
     /** Supprime un contact du téléphone. */
-    fun contactDelete(id: Long): Boolean {
+    fun contactDelete(id: Long, expectName: String, expectRaws: List<Long>): Boolean {
         needWrite()
-        // On supprime les fiches brutes une par une : sur Samsung, supprimer l'agrégat
-        // (Contacts/<id>) renvoie « ok » sans rien effacer réellement.
-        val raws = rawIds(id)
-        require(raws.isNotEmpty()) { "Contact introuvable" }
+        val raws = verifiedRaws(id, expectName, expectRaws)
         var n = 0
         for (raw in raws) {
-            n += ctx.contentResolver.delete(ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, raw), null, null)
+            // Sélection explicite sur l'identifiant en plus de l'URI : certains fournisseurs ignorent l'un ou l'autre.
+            n += ctx.contentResolver.delete(
+                ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, raw),
+                ContactsContract.RawContacts._ID + "=? AND " + ContactsContract.RawContacts.CONTACT_ID + "=?",
+                arrayOf(raw.toString(), id.toString()),
+            )
         }
         synchronized(nameCache) { nameCache.clear() }
         return n > 0
