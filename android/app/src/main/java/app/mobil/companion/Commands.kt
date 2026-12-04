@@ -178,7 +178,7 @@ class Commands(private val ctx: Context) {
         // Chaque fiche est relue par son seul _id, et on vérifie dans la ligne même contact, nom et état.
         require(raws.toSet().size == raws.size) { "Contact à vérifier : fiches en double" }
         for (raw in raws) {
-            var ok = false
+            var why = "fiche introuvable"
             // Jamais d'identifiant collé à l'URI : sur Samsung il peut être ignoré (et viser la 1re fiche).
             ctx.contentResolver.query(
                 ContactsContract.RawContacts.CONTENT_URI,
@@ -186,14 +186,26 @@ class Commands(private val ctx: Context) {
                     ContactsContract.RawContacts.DISPLAY_NAME_PRIMARY, ContactsContract.RawContacts.DELETED),
                 ContactsContract.RawContacts._ID + "=?", arrayOf(raw.toString()), null,
             )?.use { c ->
-                if (c.count == 1 && c.moveToFirst()) {
-                    ok = c.getLong(0) == raw && c.getLong(1) == contactId && c.getInt(3) == 0 &&
-                        (c.getString(2) ?: "").trim() == expectName.trim()
+                why = when {
+                    c.count != 1 -> "${c.count} fiches trouvées"
+                    !c.moveToFirst() -> "lecture impossible"
+                    c.getLong(0) != raw -> "fiche ${c.getLong(0)} au lieu de $raw"
+                    c.getLong(1) != contactId -> "contact ${c.getLong(1)} au lieu de $contactId"
+                    c.getInt(3) != 0 -> "fiche déjà supprimée"
+                    !sameName(c.getString(2), expectName) -> "nom « ${c.getString(2)} » au lieu de « $expectName »"
+                    else -> ""
                 }
             }
-            require(ok) { "Sécurité : la fiche $raw ne correspond pas à « $expectName », rien n'a été changé" }
+            require(why.isEmpty()) { "Sécurité : la fiche $raw ne correspond pas ($why), rien n'a été changé" }
         }
         return raws
+    }
+
+    /** Compare deux noms sans tenir compte des espaces (insécables compris) ni de la forme Unicode. */
+    private fun sameName(a: String?, b: String): Boolean {
+        fun norm(x: String) = java.text.Normalizer.normalize(x, java.text.Normalizer.Form.NFC)
+            .replace(Regex("[\\s\\u00A0\\u202F]+"), " ").trim()
+        return a != null && norm(a) == norm(b)
     }
 
     /** Diagnostic en lecture seule : ce que voit vraiment le carnet d'adresses pour un contact. */
