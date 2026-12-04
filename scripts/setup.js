@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const VERSION = '3.1';
+const VERSION = '3.3.1';
 const URL = `https://github.com/Genymobile/scrcpy/releases/download/v${VERSION}/scrcpy-win64-v${VERSION}.zip`;
 const root = path.join(__dirname, '..');
 const vendor = path.join(root, 'vendor');

@@ -29,7 +29,10 @@ class Mirror extends EventEmitter {
     if (this.sessions.has(serial)) return false;
     const proc = spawn(this.scrcpyPath, this.buildArgs(serial, opts, title), {
       env: { ...process.env, ADB: this.adbPath },
-      windowsHide: true,
+      // Pas de « windowsHide » : sous Windows il cache aussi la fenêtre de scrcpy.
+      // « detached » lance scrcpy sans console (DETACHED_PROCESS) : seule sa fenêtre s'affiche.
+      detached: process.platform === 'win32',
+      windowsHide: false,
     });
     let errText = '';
     proc.stderr.on('data', d => { errText = (errText + d.toString()).slice(-2000); });
