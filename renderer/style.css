@@ -543,3 +543,8 @@ img.app-ico { object-fit: contain; background: transparent; }
 
 .app-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
+
+/* Démarrage avec Windows */
+.autostart { width: 100%; min-height: 64px; font-size: 19px; }
+.autostart.on { background: var(--ok); border-color: var(--ok); color: #08130d; font-weight: 600; }
+

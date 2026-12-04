@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('mobil', {
   toolsStatus: () => call('tools:status'),
   listDevices: () => call('devices:list'),
   openDevSettings: () => call('device:devSettings'),
+  autostartGet: () => call('autostart:get'),
+  autostartSet: on => call('autostart:set', !!on),
   deviceInfo: s => call('device:info', s),
   switchToWifi: s => call('device:wifi', s),
   connect: host => call('device:connect', host),

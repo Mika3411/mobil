@@ -547,3 +547,24 @@ api.onAppsState(({ serial, app, running, error }) => {
   if (appsState.serial === serial) renderApps();
 });
 window.mobilPager.attach($('#apps-grid'), 'des applications');
+
+// ---------- démarrer Mobil avec Windows (dans « Accessibilité ») ----------
+async function renderAutostart() {
+  const r = await api.autostartGet();
+  const b = $('#autostart');
+  const s = r.ok ? r.data : { available: false, enabled: false };
+  b.disabled = !s.available;
+  b.setAttribute('aria-pressed', String(s.enabled));
+  b.classList.toggle('on', s.enabled);
+  b.textContent = `🚀 Démarrer Mobil avec Windows : ${s.enabled ? 'oui' : 'non'}`;
+  $('#autostart-note').textContent = !s.available
+    ? 'Disponible avec le fichier Mobil.exe (pas en mode développement).'
+    : s.enabled ? 'Mobil s’ouvrira tout seul à l’ouverture de ta session Windows.' : 'Touche le bouton pour que Mobil s’ouvre tout seul au démarrage.';
+}
+$('#autostart').addEventListener('click', async () => {
+  const on = $('#autostart').getAttribute('aria-pressed') !== 'true';
+  const r = await api.autostartSet(on);
+  if (!r.ok) toast(r.error, true);
+  renderAutostart();
+});
+$('#btn-a11y').addEventListener('click', renderAutostart);

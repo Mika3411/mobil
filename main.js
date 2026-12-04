@@ -406,6 +406,27 @@ handle('qr:cancel', () => { if (qr) qr.cancel(); qr = null; });
 handle('wifi:discover', async () => (await adb.mdnsServices())
   .filter(s => s.type.startsWith('_adb-tls-connect')));
 
+// ---------- démarrer Mobil avec Windows ----------
+// L'exe portable se décompresse dans un dossier temporaire à chaque lancement : c'est le fichier .exe
+// d'origine (PORTABLE_EXECUTABLE_FILE) qu'il faut lancer au démarrage, jamais process.execPath.
+function autostartTarget() {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return null;
+  if (process.env.PORTABLE_EXECUTABLE_FILE) return process.env.PORTABLE_EXECUTABLE_FILE;
+  return app.isPackaged ? process.execPath : null;
+}
+handle('autostart:get', () => {
+  const exe = autostartTarget();
+  if (!exe) return { available: false, enabled: false, exe: null };
+  const s = app.getLoginItemSettings({ path: exe });
+  return { available: true, enabled: !!s.openAtLogin, exe };
+});
+handle('autostart:set', on => {
+  const exe = autostartTarget();
+  if (!exe) throw new Error("Disponible avec Mobil installé (fichier Mobil.exe), pas en mode développement");
+  app.setLoginItemSettings({ openAtLogin: !!on, path: exe, args: [] });
+  return !!app.getLoginItemSettings({ path: exe }).openAtLogin;
+});
+
 // Aide à l'appairage : ouvre l'écran « Options pour les développeurs » du téléphone branché.
 handle('device:devSettings', async () => {
   const d = (await adb.listDevices()).find(x => x.state === 'device');
