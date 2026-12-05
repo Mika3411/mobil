@@ -1,7 +1,7 @@
 {
   "name": "mobil",
   "productName": "Mobil",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Ma Voix Mobile : utiliser son smartphone Android depuis son PC (famille Ma Voix)",
   "main": "main.js",
   "license": "MIT",

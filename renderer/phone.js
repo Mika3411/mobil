@@ -547,6 +547,8 @@ async function openContacts(title, onPick, verb = 'Contact') {
     $('#contacts-list').replaceChildren(el('li', { className: 'empty-state', textContent: 'Chargement des contacts…' }));
     try { await loadContacts(); } catch (err) {
       $('#contacts-list').replaceChildren(el('li', { className: 'empty-state', textContent: `Contacts indisponibles : ${err.message}` }));
+      // Les contacts du profil Ma Voix restent utilisables sans le téléphone.
+      if (maVoix.contacts.length) renderContacts(err.message);
       return;
     }
   }
@@ -554,14 +556,19 @@ async function openContacts(title, onPick, verb = 'Contact') {
   $('#contacts-search').focus();
 }
 
-function renderContacts() {
+function renderContacts(phoneError) {
   const all = contactRows(contactsCache.get(link.serial) || []);
   const q = $('#contacts-search').value.trim().toLowerCase();
   const list = all.filter(c => matches(q, c.name, [c.number]));
+  const mv = contactRows(maVoix.contacts).filter(c => matches(q, c.name, [c.number]));
   const ul = $('#contacts-list');
   ul.replaceChildren();
-  if (!list.length) ul.append(el('li', { className: 'empty-state', textContent: all.length ? 'Aucun contact trouvé' : 'Aucun contact' }));
-  for (const c of list.slice(0, 400)) {
+  if (phoneError) ul.append(el('li', { className: 'empty-state', textContent: `Contacts du téléphone indisponibles : ${phoneError}` }));
+  else if (!list.length && !mv.length) ul.append(el('li', { className: 'empty-state', textContent: all.length || maVoix.contacts.length ? 'Aucun contact trouvé' : 'Aucun contact' }));
+  const rows = [...list.slice(0, 400)];
+  if (mv.length) rows.push({ header: true }, ...mv.map(c => ({ ...c, mavoix: true })));
+  for (const c of rows) {
+    if (c.header) { ul.append(el('li', { className: 'list-section', textContent: '💬 Contacts Ma Voix' })); continue; }
     const li = el('li', {},
       el('div', { className: 'avatar', textContent: initials(c.name) }),
       el('div', { className: 'grow' },
@@ -591,14 +598,43 @@ let editing = null; // contact en cours de modification (null = nouveau)
 
 async function loadBook(force = false) {
   const ul = $('#book-list');
+  if (force) refreshMaVoix(true);
   if (force || !contactsCache.has(link.serial)) {
     ul.replaceChildren(el('li', { className: 'empty-state', textContent: 'Chargement des contacts…' }));
     try { await loadContacts(force); } catch (err) {
       ul.replaceChildren(el('li', { className: 'empty-state', textContent: `Contacts indisponibles : ${err.message}` }));
+      appendMaVoixBook(ul);
       return;
     }
   }
   renderBook();
+}
+
+// Contacts du profil Ma Voix (relié par le code) : à part, en lecture seule ; toucher écrit un SMS.
+function appendMaVoixBook(ul) {
+  const q = $('#book-search').value.trim().toLowerCase();
+  const list = maVoix.contacts.filter(c => matches(q, c.name, c.numbers || []));
+  if (!list.length) return;
+  ul.append(el('li', { className: 'list-section', textContent: '💬 Contacts Ma Voix (modifiables dans Ma Voix)' }));
+  for (const c of list) {
+    const li = el('li', {},
+      el('div', { className: 'avatar mavoix', textContent: initials(c.name) }),
+      el('div', { className: 'grow' },
+        el('div', { className: 'title', textContent: c.name + (c.relation ? ` · ${c.relation}` : '') }),
+        el('div', { className: 'sub', textContent: (c.numbers || []).join(' · ') })));
+    pressable(li, `Écrire un SMS à ${c.name}`, () => smsTo({ name: c.name, number: c.numbers[0] }));
+    ul.append(li);
+  }
+}
+
+function smsTo(c) {
+  showTab('messages');
+  const t = threads.find(x => sameNumber(x.address, c.number));
+  if (t) { openThread(t); return; }
+  $('#btn-new-sms').click();
+  $('#conv-to').value = c.number;
+  $('#conv-to').setAttribute('aria-label', `Destinataire ${c.name}`);
+  $('#sms-body').focus();
 }
 
 function renderBook() {
@@ -617,6 +653,7 @@ function renderBook() {
     pressable(li, `Modifier ${c.name}`, () => openContactEdit(c));
     ul.append(li);
   }
+  appendMaVoixBook(ul);
 }
 $('#book-search').addEventListener('input', renderBook);
 $('#book-refresh').addEventListener('click', () => loadBook(true));
@@ -749,6 +786,7 @@ $('#sms-body').addEventListener('keydown', e => {
 
 $('#sms-form').addEventListener('submit', async e => {
   e.preventDefault();
+  if (maVoix.abbr) $('#sms-body').value = MobilAbreviations.expandFinal($('#sms-body').value, maVoix.abbr);
   const body = $('#sms-body').value.trim();
   const to = currentThread && (currentThread.threadId ? currentThread.address : $('#conv-to').value.trim());
   if (!body || !to) { if (!to) toast('Indique le numéro du destinataire', true); return; }
@@ -1168,3 +1206,80 @@ $('#photos-more').addEventListener('click', () => loadPhotos(false));
 $('#photos-refresh').addEventListener('click', () => loadPhotos(true));
 
 renderLinkStatus();
+
+// ---------- « Relier à Ma Voix » : le code unique de Ma Voix (contacts du profil et abréviations) ----------
+const maVoix = { status: null, contacts: [], abbr: null };
+MobilAbreviations.attach($('#sms-body'), () => maVoix.abbr);
+
+async function refreshMaVoix(sync = false) {
+  const r = sync ? await api.lienSync() : await api.lienStatus();
+  if (r.ok) renderMaVoix(r.data);
+}
+
+async function renderMaVoix(st) {
+  const was = maVoix.status;
+  maVoix.status = st;
+  if (st.linked) {
+    const [c, a] = await Promise.all([api.lienContacts(), api.lienAbbr()]);
+    maVoix.contacts = c.ok ? c.data || [] : [];
+    maVoix.abbr = a.ok && a.data ? MobilAbreviations.activeDictionary(a.data) : null;
+  } else { maVoix.contacts = []; maVoix.abbr = null; }
+  $('#lien-off').hidden = st.linked;
+  $('#lien-on').hidden = !st.linked;
+  $('#lien-state').textContent = st.linked
+    ? `✓ Relié au profil « ${st.profileName} » : ${st.contacts} contact${st.contacts > 1 ? 's' : ''}, ${st.abbreviations} abréviation${st.abbreviations > 1 ? 's' : ''} personnelle${st.abbreviations > 1 ? 's' : ''}.`
+    : "Ma Voix Mobile n'est pas relié à Ma Voix.";
+  $('#lien-msg').textContent = st.message || '';
+  if (!was || was.contacts !== st.contacts || was.linked !== st.linked) {
+    if (activeTab === 'contacts') renderBook();
+    if ($('#contacts-dialog').open) renderContacts();
+  }
+}
+
+$('#lien-start').addEventListener('click', () => {
+  $('#lien-form').hidden = false;
+  $('#lien-start').hidden = true;
+  $('#lien-code').focus();
+});
+$('#lien-code').addEventListener('input', e => {
+  const clean = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 10);
+  e.target.value = clean.length > 5 ? `${clean.slice(0, 5)}-${clean.slice(5)}` : clean;
+});
+$('#lien-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const code = $('#lien-code').value;
+  if (code.replace(/-/g, '').length !== 10) { $('#lien-msg').textContent = 'Le code fait 10 caractères, par exemple ABCDE-23456.'; return; }
+  $('#lien-join').disabled = true;
+  $('#lien-msg').textContent = 'Connexion à Ma Voix…';
+  const r = await api.lienJoin(code);
+  $('#lien-join').disabled = false;
+  if (!r.ok) { $('#lien-msg').textContent = r.error; return; }
+  $('#lien-code').value = '';
+  $('#lien-form').hidden = true;
+  $('#lien-start').hidden = false;
+  toast(`✓ Relié à Ma Voix (${r.data.profileName})`);
+  refreshMaVoix();
+});
+$('#lien-cancel').addEventListener('click', () => {
+  $('#lien-form').hidden = true;
+  $('#lien-start').hidden = false;
+  $('#lien-code').value = '';
+});
+// Délier : deux appuis (le premier demande confirmation), pratique avec le clic au survol.
+let leaveArmed = 0;
+$('#lien-leave').addEventListener('click', async () => {
+  const b = $('#lien-leave');
+  if (!leaveArmed) {
+    b.textContent = '⚠ Confirmer : délier';
+    $('#lien-msg').textContent = "Les contacts et abréviations de Ma Voix ne seront plus utilisés ici. Rien n'est effacé dans Ma Voix.";
+    leaveArmed = setTimeout(() => { leaveArmed = 0; b.textContent = 'Délier'; }, 6000);
+    return;
+  }
+  clearTimeout(leaveArmed); leaveArmed = 0;
+  b.textContent = 'Délier';
+  const r = await api.lienLeave();
+  if (r.ok) renderMaVoix(r.data);
+});
+$('#lien-refresh').addEventListener('click', () => { $('#lien-msg').textContent = 'Mise à jour…'; refreshMaVoix(true); });
+api.onLienState(st => renderMaVoix(st));
+refreshMaVoix();

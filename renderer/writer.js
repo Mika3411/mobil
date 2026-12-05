@@ -12,7 +12,15 @@ function say(t, cls = '') {
   if (t) msgTimer = setTimeout(() => { m.textContent = ''; }, 5000);
 }
 
+// Abréviations de Ma Voix (« bjr » → « bonjour » à l'espace), si Ma Voix Mobile est relié à Ma Voix.
+let abbr = null;
+const setAbbr = d => { abbr = d ? MobilAbreviations.activeDictionary(d) : null; };
+window.mobilWriter.abbr().then(setAbbr);
+window.mobilWriter.onAbbr(setAbbr);
+MobilAbreviations.attach(text, () => abbr);
+
 async function send() {
+  if (abbr) text.value = MobilAbreviations.expandFinal(text.value, abbr);
   const t = text.value;
   if (!t) { say('Écris d\'abord quelque chose', 'err'); text.focus(); return; }
   $('#send').disabled = true;

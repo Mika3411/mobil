@@ -437,6 +437,11 @@ main { overflow: hidden; display: flex; flex-direction: column; padding: 20px 26
 .a11y-dialog h3 { margin: 18px 0 8px; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .choice button { min-height: 64px; font-size: 20px; }
+.lien-state { font-weight: 600; margin: 0 0 8px; }
+.lien-form { margin-top: 12px; display: grid; gap: 12px; }
+.lien-code { font-size: 32px; font-weight: 700; letter-spacing: .12em; text-align: center; text-transform: uppercase; padding: 12px; }
+.list li.list-section { cursor: default; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--ok); background: none; min-height: 0; }
+.avatar.mavoix { background: rgba(37,211,159,.18); color: var(--ok); }
 .choice-3 { grid-template-columns: 1fr 1fr 1fr; }
 .ring-settings .row { margin-top: 10px; }
 .notif.flash { outline: 3px solid var(--accent); outline-offset: 2px; }

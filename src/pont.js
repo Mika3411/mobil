@@ -54,9 +54,10 @@ function sameToken(a, b) {
  * @param {(e: object) => void} [o.onUse]  prévenu à chaque envoi (pour l'afficher dans l'interface)
  * @param {(origin: string) => Promise<boolean>} [o.askWeb]  demande à la personne d'autoriser Ma Voix (web)
  * @param {{ get(origin: string): string|null, set(origin: string, token: string): void }} [o.webTokens]
+ * @param {() => {name: string, numbers: string[]}[]} [o.extraContacts]  contacts du profil Ma Voix, quand le téléphone n'en donne pas
  * @param {number} [o.port]  port voulu (0 = au hasard)
  */
-function startBridge({ file, phone, onUse = () => {}, askWeb = async () => false, webTokens = { get: () => null, set() {} }, port = PORT, origins = MA_VOIX_ORIGINS }) {
+function startBridge({ file, phone, extraContacts = () => [], onUse = () => {}, askWeb = async () => false, webTokens = { get: () => null, set() {} }, port = PORT, origins = MA_VOIX_ORIGINS }) {
   const token = crypto.randomBytes(24).toString('hex');
   let asking = null;
 
@@ -93,15 +94,20 @@ function startBridge({ file, phone, onUse = () => {}, askWeb = async () => false
       if (req.method === 'GET' && url === '/etat') {
         return json(res, 200, { ok: true, data: { relie: !!link, telephone: link && link.info ? link.info.model || link.info.name || null : null } });
       }
-      if (!link) return json(res, 503, { ok: false, error: 'Aucun téléphone relié à Ma Voix Mobile' });
-
       if (req.method === 'GET' && url === '/contacts') {
-        const list = await link.request('contacts.list', {});
-        const contacts = (Array.isArray(list) ? list : (list && list.contacts) || [])
-          .map(c => ({ name: c.name || '', numbers: (c.numbers || (c.number ? [c.number] : [])).map(n => (typeof n === 'string' ? n : n.number)).filter(Boolean) }))
-          .filter(c => c.numbers.length);
+        let contacts = [];
+        if (link) {
+          const list = await link.request('contacts.list', {}).catch(() => []);
+          contacts = (Array.isArray(list) ? list : (list && list.contacts) || [])
+            .map(c => ({ name: c.name || '', numbers: (c.numbers || (c.number ? [c.number] : [])).map(n => (typeof n === 'string' ? n : n.number)).filter(Boolean) }))
+            .filter(c => c.numbers.length);
+        }
+        // Téléphone sans contacts (ou absent) : ceux du profil Ma Voix relié par le code.
+        if (!contacts.length) contacts = (extraContacts() || []).filter(c => c.numbers && c.numbers.length);
+        if (!link && !contacts.length) return json(res, 503, { ok: false, error: 'Aucun téléphone relié à Ma Voix Mobile' });
         return json(res, 200, { ok: true, data: contacts });
       }
+      if (!link) return json(res, 503, { ok: false, error: 'Aucun téléphone relié à Ma Voix Mobile' });
       if (req.method === 'POST' && url === '/sms') {
         const b = await readBody(req);
         const to = String(b.to || '').trim(), body = String(b.body || '');

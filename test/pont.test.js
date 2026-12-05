@@ -70,3 +70,19 @@ test('pont : Ma Voix (page web) doit être autorisé une fois', async () => {
   assert.equal((await call(b.port, 'POST', '/sms', { ...O, 'X-MaVoix-Jeton': b.token }, { to: '0601', body: 'x' })).code, 401);
   b.close();
 });
+
+test('pont : contacts du profil Ma Voix quand le téléphone n\'en donne pas', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pont-')), 'pont.json');
+  let phoneList = [];
+  let linked = true;
+  const link = { info: {}, request: async () => phoneList };
+  const extra = [{ name: 'Papa', numbers: ['0611111111'] }, { name: 'Vide', numbers: [] }];
+  const b = await startBridge({ file, phone: () => (linked ? link : null), extraContacts: () => extra, port: 0 });
+  const h = { 'X-MaVoix-Jeton': JSON.parse(fs.readFileSync(file, 'utf8')).jeton };
+  assert.deepEqual((await call(b.port, 'GET', '/contacts', h)).body.data, [{ name: 'Papa', numbers: ['0611111111'] }]);
+  phoneList = [{ name: 'Maman', numbers: ['0601020304'] }];
+  assert.deepEqual((await call(b.port, 'GET', '/contacts', h)).body.data, [{ name: 'Maman', numbers: ['0601020304'] }]);
+  linked = false;
+  assert.deepEqual((await call(b.port, 'GET', '/contacts', h)).body.data, [{ name: 'Papa', numbers: ['0611111111'] }]);
+  b.close();
+});

@@ -390,6 +390,26 @@
         <button id="dwell-more" aria-label="Survol plus long" title="Plus long">＋</button>
       </div>
     </div>
+    <h3>Ma Voix</h3>
+    <div class="lien" id="lien">
+      <p id="lien-state" class="lien-state" aria-live="polite">Ma Voix Mobile n'est pas relié à Ma Voix.</p>
+      <div id="lien-off">
+        <p class="muted small">Avec le code de Ma Voix, Ma Voix Mobile reprend les contacts du profil et les abréviations (« bjr » → « bonjour »). Dans Ma Voix : Configurer → Sécurité → Relier mes appareils → Créer un code.</p>
+        <button id="lien-start" class="big primary" aria-label="Relier à Ma Voix avec un code">🔗 Relier à Ma Voix</button>
+        <form id="lien-form" class="lien-form" hidden>
+          <input id="lien-code" class="lien-code" maxlength="11" autocomplete="off" spellcheck="false" placeholder="ABCDE-23456" aria-label="Code de Ma Voix, 10 caractères">
+          <div class="choice">
+            <button type="submit" id="lien-join" class="primary" aria-label="Relier avec ce code">✓ Relier</button>
+            <button type="button" id="lien-cancel" aria-label="Annuler">Annuler</button>
+          </div>
+        </form>
+      </div>
+      <div id="lien-on" class="choice" hidden>
+        <button id="lien-refresh" aria-label="Mettre à jour depuis Ma Voix">⟳ Mettre à jour</button>
+        <button id="lien-leave" class="danger" aria-label="Délier de Ma Voix">Délier</button>
+      </div>
+      <p id="lien-msg" class="muted small" aria-live="polite"></p>
+    </div>
     <h3>Notifications Windows</h3>
     <p class="muted small">Messages, mails et appels du téléphone affichés dans Windows, même Ma Voix Mobile réduit.</p>
     <div class="choice choice-3" role="group" aria-label="Notifications Windows">
@@ -520,6 +540,7 @@
   <script src="pager.js"></script>
   <script src="dwell.js"></script>
   <script src="../src/alerts.js"></script>
+  <script src="../src/abreviations.js"></script>
   <script src="app.js"></script>
   <script src="phone.js"></script>
   <script src="connect.js"></script>

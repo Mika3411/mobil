@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage, Notification, safeStorage } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -11,6 +11,7 @@ const { QrPairing } = require('./src/qrpair');
 const { LanLink, discover } = require('./src/lan');
 const { Store } = require('./src/store');
 const { startBridge } = require('./src/pont');
+const { Lien } = require('./src/lien');
 const QRCode = require('qrcode');
 
 const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
@@ -1178,12 +1179,47 @@ app.whenReady().then(() => {
   app.setAccessibilitySupportEnabled(true);
   createWindow();
   ensureStartMenuShortcut();
+  startLien();
   startMaVoixBridge();
   setTimeout(autoConnect, 1500);
   setInterval(autoConnect, 12000);
   const pkg = appArg(process.argv);
   if (pkg) openAppFromShortcut(pkg);
 });
+// ---------- « Relier mes appareils » : le code unique de Ma Voix ----------
+// Lecture seule : contacts du profil et abréviations. Jeton et clé chiffrés par Windows (safeStorage).
+let lien = null;
+function startLien() {
+  lien = new Lien({
+    file: path.join(app.getPath('userData'), 'lien-mavoix.json'),
+    protect: {
+      encrypt: s => {
+        if (!safeStorage.isEncryptionAvailable()) throw new Error('Chiffrement de Windows indisponible');
+        return safeStorage.encryptString(s);
+      },
+      decrypt: b => safeStorage.decryptString(b),
+    },
+  });
+  lien.on('change', () => {
+    send('lien:state', lien.status());
+    for (const w of writers.values()) if (!w.isDestroyed()) w.webContents.send('lien:abbr', lienAbbr());
+  });
+  const tick = () => lien.sync().catch(() => {});
+  setTimeout(tick, 3000);
+  setInterval(tick, 60000);
+}
+// Dictionnaire envoyé aux zones de texte : rien tant que Ma Voix Mobile n'est pas relié.
+const lienAbbr = () => (lien && lien.status().linked ? lien.abbreviations() : null);
+handle('lien:status', () => lien.status());
+handle('lien:join', async code => {
+  try { return await lien.join(String(code || '')); }
+  catch (err) { throw new Error(err.code ? err.message : 'Liaison impossible. Vérifie Internet et réessaie.'); }
+});
+handle('lien:leave', () => { lien.leave(); return lien.status(); });
+handle('lien:sync', async () => { await lien.sync().catch(() => {}); return lien.status(); });
+handle('lien:contacts', () => lien.contacts());
+handle('lien:abbr', () => lienAbbr());
+
 // ---------- pont Ma Voix : SMS et appels demandés par Ma Voix (Windows) et Ma Voix Clavier ----------
 let bridge = null;
 // Dossier commun aux applis Ma Voix du PC (%LOCALAPPDATA%\MaVoix), sinon le dossier de l'app.
@@ -1210,6 +1246,7 @@ async function startMaVoixBridge() {
   try {
     bridge = await startBridge({
       file: bridgeFile(), phone: bridgePhone, askWeb: askWebPermission,
+      extraContacts: () => (lien ? lien.contacts().map(c => ({ name: c.name, numbers: c.numbers })) : []),
       webTokens: { get: o => store.webToken(o), set: (o, t) => store.setWebToken(o, t) },
       onUse: e => send('app:toast', { text: e.kind === 'sms' ? `✓ SMS envoyé à ${e.to} (demandé par Ma Voix)` : `📞 Appel vers ${e.to} (demandé par Ma Voix)` }),
     });
