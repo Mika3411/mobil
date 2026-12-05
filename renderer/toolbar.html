@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Mobil · boutons</title>
+  <link rel="stylesheet" href="toolbar.css">
+  <script src="ui-size.js"></script>
+</head>
+<body>
+  <div class="bar" id="bar">
+    <button data-a="back" data-tip="Retour">◁</button>
+    <button data-a="home" data-tip="Accueil">○</button>
+    <button data-a="recents" data-tip="Applis récentes">▢</button>
+    <button data-a="write" data-tip="Écrire au téléphone (voix, clavier visuel)" data-name="Écrire">✍</button>
+    <button data-a="scrollUp" data-tip="Faire défiler vers le haut" data-name="Monter" class="arrow">▲</button>
+    <button data-a="scrollDown" data-tip="Faire défiler vers le bas" data-name="Descendre" class="arrow">▼</button>
+    <button data-a="voldown" data-tip="Baisser le volume" data-name="Volume moins">🔉</button>
+    <button data-a="volup" data-tip="Monter le volume" data-name="Volume plus">🔊</button>
+    <button data-a="power" data-tip="Veille / réveil">⏻</button>
+    <button data-a="rotate" data-tip="Tourner l'écran (portrait / paysage)" data-name="Tourner">⟳</button>
+    <button data-a="ring" data-tip="Faire sonner le téléphone">🔔</button>
+    <button data-a="shot" data-tip="Capture d'écran">📷</button>
+    <button data-a="close" class="close" data-tip="Fermer l'écran du téléphone" data-name="Fermer">✕</button>
+  </div>
+  <div id="tip" class="tip" hidden></div>
+  <script src="dwell.js"></script>
+  <script src="toolbar.js"></script>
+</body>
+</html>

@@ -45,7 +45,7 @@ button.primary:hover:not(:disabled) { background: var(--accent-2); }
 button.big { padding: 11px 18px; width: 100%; margin-top: 12px; }
 button.danger, button.danger:hover:not(:disabled) { background: var(--err); border-color: var(--err); }
 input { width: 100%; }
-input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus, select:focus, button:focus-visible, [role=button]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .sidebar {
   width: 260px;
@@ -196,3 +196,355 @@ button.ok-btn, button.ok-btn:hover:not(:disabled) { background: var(--ok); borde
 .photo:hover { border-color: var(--accent); }
 .empty-state { color: var(--muted); padding: 24px; text-align: center; }
 .dial-input { flex: 1; width: auto; min-width: 0; }
+
+/* ---------- ajout d'un téléphone : câble, Wi‑Fi, QR code, Bluetooth ---------- */
+.add-btn { width: 100%; margin-top: 16px; }
+.add-dialog { width: min(720px, 92vw); max-height: 88vh; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; }
+.add-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.dlg-head { display: flex; justify-content: space-between; align-items: center; }
+.dlg-head h2 { font-size: 18px; margin: 0; }
+.add-dialog .x { background: none; border: none; color: var(--muted); font-size: 16px; }
+.conn { padding-top: 4px; }
+.conn h3 { margin: 14px 0 6px; }
+.steps { color: #cfd4df; line-height: 1.7; padding-left: 20px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.cols .stack { margin-top: 0; }
+.list.compact li { padding: 8px 10px; }
+.qr-wrap { display: flex; gap: 20px; align-items: center; }
+.qr-box { background: #fff; padding: 10px; border-radius: 12px; width: 220px; height: 220px; flex: none; display: grid; place-items: center; }
+.qr-box img { width: 200px; height: 200px; }
+.qr-status { font-weight: 600; }
+.qr-status.ok { color: var(--ok); }
+.qr-status.err { color: var(--err); }
+.device-list .badge.bt { background: rgba(79, 140, 255, .15); color: var(--accent); }
+.adb-only.off { display: none; }
+.mt16 { margin-top: 16px; }
+.m0 { margin: 0; }
+
+/* ---------- Autour de moi ---------- */
+.nearby li { display: flex; align-items: center; gap: 12px; }
+.nearby .phone-ico { font-size: 26px; width: 34px; text-align: center; }
+.nearby .searching { display: flex; align-items: center; gap: 10px; padding: 18px 6px; }
+.spinner {
+  width: 16px; height: 16px; flex: none; border-radius: 50%;
+  border: 2px solid rgba(128, 128, 128, .35); border-top-color: #5b8cff;
+  animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.pair-box { text-align: center; padding: 12px 0 18px; }
+.pair-code { font-size: 44px; font-weight: 700; letter-spacing: 6px; margin: 8px 0 12px; font-variant-numeric: tabular-nums; }
+.err-text { color: #ff7b7b; }
+.get-app { margin-top: 18px; }
+.get-app summary { cursor: pointer; color: #9fb4ff; }
+.get-app .qr-wrap { margin-top: 12px; }
+.qr-box.small-qr { width: 180px; height: 180px; }
+.small-qr img { width: 160px; height: 160px; }
+#dl-url { word-break: break-all; }
+.linklike { background: none; border: none; color: #9fb4ff; padding: 6px 0; margin-top: 14px; cursor: pointer; text-decoration: underline; }
+.direct-note { margin: 0 0 10px; }
+
+/* ---------- clic au survol ---------- */
+.dwell { position: fixed; pointer-events: none; z-index: 9999; border: 2px solid var(--accent); border-radius: 8px; overflow: hidden; }
+.dwell-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--accent); }
+.dwell-count { position: absolute; right: 2px; top: 1px; font-size: 10px; font-weight: 600; background: var(--accent); color: #fff; padding: 0 4px; border-radius: 4px; }
+.dwell-settings { margin-top: 18px; }
+.dwell-settings .row { display: flex; align-items: center; gap: 6px; }
+.dwell-settings .row button { width: 44px; flex: none; }
+.dwell-settings .val { flex: 1; text-align: center; font-weight: 600; }
+.dwell-settings .row.off { opacity: .5; }
+.dwell-settings .check { margin: 6px 0; }
+
+/* ---------- gros boutons partout (pensé pour la SLA : grandes cibles, gros texte, espace) ---------- */
+/* Grands boutons (réglage « Accessibilité », activé par défaut). :where() garde la spécificité d'origine. */
+:where(html.big) {
+  body { font-size: 18px; line-height: 1.5; }
+  h1 { font-size: 30px; }
+  h2 { font-size: 21px; margin-bottom: 12px; }
+  h3 { font-size: 14px; }
+  .small { font-size: 15px; }
+  .brand { font-size: 24px; }
+
+  button, select, input, .composer textarea {
+    min-height: 60px; padding: 12px 20px; font-size: 18px; border-radius: 12px;
+  }
+  button { min-width: 64px; }
+  button.big { min-height: 72px; font-size: 21px; margin-top: 14px; }
+  select { padding-right: 36px; }
+  .check { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 4px 6px; border-radius: 10px; cursor: pointer; }
+  .check:hover { background: #222833; }
+  .check input { width: 30px; height: 30px; min-height: 0; flex: none; }
+  .options { gap: 10px; }
+  .options label { gap: 14px; }
+
+  .sidebar { width: 320px; padding: 22px 18px; }
+  .device-list li { padding: 16px 16px; min-height: 72px; margin-bottom: 8px; border-color: var(--line); }
+  .device-list .name { font-size: 19px; }
+  .device-list .meta, .badge { font-size: 14px; }
+  .add-btn { min-height: 72px; }
+
+  .stat { padding: 12px 18px; min-width: 140px; }
+  .stat .label { font-size: 14px; }
+
+  .tabs { gap: 6px; }
+  .tab { min-height: 64px; padding: 14px 22px; font-size: 19px; border-bottom-width: 4px; }
+  .count { font-size: 14px; padding: 2px 8px; }
+  .link-status { font-size: 15px; }
+
+  .grid { gap: 22px; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+  .card { padding: 22px; }
+  .row { gap: 12px; }
+
+
+  .file-list li { padding: 16px 18px; min-height: 62px; font-size: 18px; }
+  .path { font-size: 15px; }
+  .log { font-size: 15px; }
+
+  .list li { padding: 16px 16px; min-height: 76px; gap: 14px; }
+  .list .sub, .list .time { font-size: 15px; }
+  .avatar { width: 48px; height: 48px; font-size: 18px; }
+
+  .threads-head { gap: 10px; padding: 12px; }
+  .bubble { font-size: 18px; padding: 10px 14px; }
+  .bubble .t { font-size: 13px; }
+  .composer { gap: 10px; padding: 12px; }
+
+  .notif { grid-template-columns: 44px 1fr auto; padding: 16px 18px; }
+  .notif img, .notif .ph { width: 44px; height: 44px; }
+  .notif .app { font-size: 14px; }
+  .notif .acts button { padding: 10px 16px; font-size: 17px; }
+  .notif .x, .add-dialog .x { min-width: 56px; min-height: 56px; font-size: 22px; }
+
+  .photos { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+  .toast { font-size: 18px; padding: 16px 20px; max-width: 520px; }
+  .call-who { font-size: 24px; }
+  .linklike { min-height: 56px; font-size: 18px; }
+
+  .dwell { border-width: 4px; border-radius: 12px; }
+  .dwell-bar { height: 8px; }
+  .dwell-count { font-size: 15px; padding: 1px 6px; }
+  .dwell-settings .row button { width: 72px; font-size: 24px; }
+  .dwell-settings .val { font-size: 20px; }
+}
+
+/* ---------- aucune barre de défilement : tout tient dans la fenêtre, les listes passent par pages ---------- */
+html, body { overflow: hidden; }
+.sidebar { overflow: hidden; display: flex; flex-direction: column; }
+.sidebar .pager { flex: 1 1 auto; min-height: 0; max-height: max-content; }
+.sidebar > :not(.pager) { flex: none; }
+main { overflow: hidden; display: flex; flex-direction: column; padding: 20px 26px; min-width: 0; }
+#empty { overflow: hidden; }
+#device:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#device > * { flex: none; }
+#device > .pane:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+
+.device-header { margin-bottom: 14px; align-items: center; flex-wrap: nowrap; }
+.device-header > div:first-child { min-width: 0; }
+.device-header h1 { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.device-header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabs { flex-wrap: nowrap; margin-bottom: 14px; }
+.tab { padding: 14px 18px; white-space: nowrap; }
+.link-status { white-space: nowrap; }
+
+/* Accueil : une seule carte, l'écran du téléphone. */
+.mirror-card { max-width: 760px; }
+.mirror-card p { margin: 0 0 6px; }
+
+/* Fichiers : envoi à gauche, explorateur à droite, chacun sur toute la hauteur. */
+.files-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 1fr) 2fr; gap: 22px; }
+.files-grid > .card { min-height: 0; display: flex; flex-direction: column; }
+.files-grid .card > * { flex: none; }
+.files-grid .pager { flex: 1 1 auto; min-height: 0; }
+.files-grid .card > p.muted { margin: 10px 0 0; }
+.file-list, .log { max-height: none; }
+.log { margin: 0; }
+
+/* Messages, appels, notifications, photos : la liste prend la place restante. */
+.split { flex: 1; height: auto; min-height: 0; }
+.threads .pager, .conversation .pager { flex: 1 1 auto; min-height: 0; }
+.threads .list { flex: 1 1 auto; }
+[data-pane="calls"] > .card.mt16 { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+[data-pane="calls"] > .card.mt16 > .files-head { flex: none; }
+[data-pane="calls"] .pager, [data-pane="notifs"] .pager, [data-pane="photos"] .pager { flex: 1 1 auto; min-height: 0; }
+[data-pane] > .files-head { flex: none; gap: 12px; }
+[data-pane="notifs"] .notifs { margin: 0; align-content: start; }
+[data-pane="photos"] .photos { margin: 0; align-content: start; }
+#photos-more { flex: none; margin-top: 10px; }
+[data-pane="photos"] > .files-head p { margin: 0; }
+
+/* Pagination : la liste et ses deux gros boutons ▲ ▼ côte à côte. */
+.pager { display: flex; gap: 10px; min-height: 0; }
+.pager-list { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden !important; }
+.pager-btns { display: none; flex-direction: column; justify-content: space-between; gap: 10px; flex: none; }
+.pager.paged .pager-btns { display: flex; }
+.pager-btn { width: 72px; min-height: 64px; flex: 1 1 0; max-height: 160px; font-size: 26px; padding: 0; }
+.pager-btn:disabled { opacity: .3; }
+
+/* Fenêtres (ajout d'un téléphone, réglages) : jamais de barre de défilement. */
+.add-dialog { max-height: 96vh; overflow: hidden; }
+.add-dialog .pager { max-height: 42vh; }
+.screen-dialog { width: min(640px, 92vw); }
+.screen-dialog .options { margin: 16px 0 4px; }
+.select-row { display: flex; align-items: center; gap: 14px; }
+.select-row select { margin-left: auto; }
+.split { grid-template-columns: 360px minmax(0, 1fr); }
+.threads, .conversation { min-width: 0; }
+.files-grid .files { grid-column: auto; }
+.split { grid-template-columns: minmax(250px, 34%) minmax(0, 1fr); }
+.composer textarea { overflow: hidden; min-width: 0; }
+.pager-btn { min-height: 56px; }
+
+/* Petite fenêtre : on resserre les marges et on masque les textes d'aide secondaires. */
+@media (max-height: 760px) {
+  main { padding: 14px 20px; }
+  .device-header { margin-bottom: 8px; }
+  .tabs { margin-bottom: 10px; }
+  .tab { min-height: 58px; padding: 10px 14px; }
+  .card { padding: 16px; }
+  .card > p.muted.small, [data-pane] > .files-head > p.muted.small { display: none; }
+  .mt16 { margin-top: 12px; }
+  .add-dialog { padding: 12px 18px; }
+  .add-dialog .conn > p:first-child, .add-dialog .conn p.muted.small { display: none; }
+  .add-dialog .steps { font-size: 16px; line-height: 1.4; margin: 6px 0; }
+  .add-dialog .conn h3 { margin: 8px 0 4px; }
+  .add-dialog .stack { gap: 6px; }
+  .add-dialog .stack label { gap: 2px; }
+  .add-dialog button, .add-dialog input, .add-dialog select { min-height: 54px; padding: 8px 16px; }
+  .add-dialog .row { margin-top: 6px; }
+}
+
+/* ---------- photos en entier : miniatures non rognées et visionneuse plein écran ---------- */
+.photo { background: #0b0d11; }
+.photo img { object-fit: contain; }
+.photo-viewer {
+  width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 16px 20px;
+  border: none; background: #07080b; color: var(--text); overflow: hidden;
+}
+.photo-viewer[open] { display: flex; flex-direction: column; gap: 10px; }
+.photo-viewer::backdrop { background: #000; }
+.viewer-stage { flex: 1 1 auto; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; }
+.viewer-stage img { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; display: block; }
+.viewer-loading { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: rgba(23, 26, 33, .85); padding: 8px 16px; border-radius: 10px; font-size: 16px; }
+.viewer-info { flex: none; margin: 0; text-align: center; color: var(--muted); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewer-bar { flex: none; display: flex; gap: 14px; justify-content: center; }
+.viewer-bar button { min-height: 72px; min-width: 200px; font-size: 21px; }
+.viewer-bar button:disabled { opacity: .3; }
+
+/* ---------- accessibilité ---------- */
+.a11y-btn { width: 100%; margin-top: 12px; }
+:where(html.big) .a11y-btn { min-height: 72px; }
+.a11y-dialog { width: min(620px, 92vw); }
+.a11y-dialog h3 { margin: 18px 0 8px; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.choice button { min-height: 64px; font-size: 20px; }
+.choice button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.a11y-dialog .dwell-settings { margin-top: 0; }
+.a11y-dialog .dwell-settings p { margin: 0 0 6px; }
+
+/* Petits boutons : listes paginées plus discrètes. */
+:where(html:not(.big)) .pager-btn { width: 52px; min-height: 44px; font-size: 20px; }
+
+/* ---------- contacts : nouveau message et appel ---------- */
+.conv-to-row { display: flex; gap: 10px; }
+.conv-to-row input { flex: 1; min-width: 0; }
+.conv-to-row button { flex: none; }
+.contacts-dialog[open] { width: min(720px, 92vw); height: 86vh; display: flex; flex-direction: column; gap: 12px; }
+.contacts-dialog > * { flex: none; }
+.contacts-dialog .pager { flex: 1 1 auto; min-height: 0; max-height: none; }
+.contacts-list li .sub { font-variant-numeric: tabular-nums; }
+#dial-form { flex-wrap: nowrap; }
+
+/* ---------- onglet Contacts et fiche d'un contact ---------- */
+.contacts-head { gap: 12px; margin-bottom: 12px; }
+.contacts-head input { flex: 1; min-width: 0; width: auto; }
+.contacts-head button { flex: none; }
+[data-pane="contacts"] .pager { flex: 1 1 auto; min-height: 0; }
+.contact-edit[open] { width: min(680px, 92vw); max-height: 94vh; display: flex; flex-direction: column; gap: 10px; }
+.contact-edit > * { flex: none; }
+.contact-edit .pager { flex: 0 1 auto; min-height: 0; max-height: none; }
+.contact-edit .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.ce-numbers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ce-numbers li { display: flex; gap: 8px; }
+.ce-numbers input { flex: 1; min-width: 0; }
+.ce-numbers button { flex: none; }
+.ce-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.ce-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.ce-confirm p { grid-column: 1 / -1; margin: 0; font-weight: 600; }
+
+/* ---------- applications ---------- */
+.apps-note { margin: 0 0 12px; flex: none; }
+[data-pane="apps"] .pager { flex: 1 1 auto; min-height: 0; }
+.apps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; align-content: start; }
+.app-tile { display: flex; flex-direction: column; gap: 6px; }
+.app-open { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 72px; width: 100%; }
+.app-ico { width: 44px; height: 44px; flex: none; border-radius: 12px; background: #2b3346; display: grid; place-items: center; font-weight: 700; color: #b9c6e4; }
+.app-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.app-state { flex: none; font-size: 14px; color: var(--muted); }
+.app-tile.open .app-open { border-color: var(--ok); }
+.app-tile.open .app-state { color: var(--ok); }
+.app-close { width: 100%; }
+
+/* Grille de photos à hauteur fixe : dans une zone sans défilement, des cases carrées
+   (aspect-ratio) débordaient de leurs lignes écrasées et s'empilaient les unes sur les autres. */
+.photos { grid-auto-rows: 160px; }
+:where(html.big) .photos { grid-auto-rows: 200px; }
+.photo { aspect-ratio: auto; height: 100%; min-height: 0; }
+
+/* ---------- photos : sélection, copie et glisser vers le PC ---------- */
+.photos-tools { gap: 10px; flex-wrap: nowrap; }
+.photos-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
+.photos-status { font-weight: 600; color: var(--ok); }
+.photo { position: relative; }
+.photo.selected { border: 4px solid var(--accent); }
+.photo.selected::after {
+  content: "✓"; position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 22px; font-weight: 700;
+}
+.photo.fetching::before {
+  content: ""; position: absolute; left: 8px; bottom: 8px; width: 18px; height: 18px; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin .9s linear infinite; z-index: 1;
+}
+
+/* ---------- corbeille ---------- */
+.photos-confirm { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 12px 14px; border: 2px solid var(--err); border-radius: var(--radius); background: rgba(255, 93, 93, .08); }
+.photos-confirm p { flex: 1 1 100%; margin: 0; font-weight: 600; }
+.photos-confirm p.muted { font-weight: 400; }
+.trash-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+.trash-dialog > * { flex: none; }
+.trash-dialog .pager { flex: 1 1 auto; min-height: 0; }
+.trash-dialog .trash-note { margin: 0; }
+.trash-grid.list li.selected { background: #222a3a; outline: 3px solid var(--accent); outline-offset: -3px; }
+.trash-name { display: grid; place-items: center; height: 100%; padding: 8px; font-size: 14px; color: var(--muted); text-align: center; word-break: break-all; }
+
+/* ---------- applications : logos et sélection ---------- */
+img.app-ico { object-fit: contain; background: transparent; }
+.app-tile.selected .app-open { border: 3px solid var(--accent); background: #222a3a; }
+
+/* ---------- aide à l'appairage ---------- */
+.help-btn { flex: none; margin-left: auto; margin-right: 10px; }
+.big-help { margin: 14px auto 0; display: block; }
+.help-link { margin-top: 8px; }
+.pair-help[open] { display: flex; flex-direction: column; gap: 14px; }
+.pair-help > * { flex: none; }
+.pair-help h2 { font-size: 24px; }
+.ph-home { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; flex: 1 1 auto !important; min-height: 0; }
+.ph-home p { grid-column: 1 / -1; margin: 0; font-size: 20px; }
+.ph-home button { min-height: 110px; font-size: 22px; font-weight: 600; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.ph-home small { font-size: 16px; font-weight: 400; color: var(--muted); }
+.ph-step { flex: 1 1 auto !important; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.ph-icon { font-size: 64px; line-height: 1; }
+.ph-step h3 { font-size: 26px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0; }
+.ph-items { text-align: left; font-size: 20px; line-height: 1.5; max-width: 900px; margin: 0; padding-left: 28px; }
+.ph-items li { margin: 6px 0; }
+.ph-check { font-size: 20px; font-weight: 600; margin: 0; }
+.ph-check.ok { color: var(--ok); }
+.ph-check.warn { color: var(--warn); }
+.ph-nav { display: flex; justify-content: space-between; gap: 14px; }
+.ph-nav button { min-height: 72px; min-width: 240px; font-size: 21px; }
+
+.app-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+
+/* Démarrage avec Windows */
+.autostart { width: 100%; min-height: 64px; font-size: 19px; }
+.autostart.on { background: var(--ok); border-color: var(--ok); color: #08130d; font-weight: 600; }
+

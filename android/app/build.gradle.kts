@@ -11,16 +11,29 @@ android {
         applicationId = "app.mobil.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = 14
+        versionName = "0.6.4"
+    }
+
+    // Clé de signature stable : Android refuse une mise à jour signée par une autre clé.
+    // En CI, elle vient des secrets du dépôt (MOBIL_KEYSTORE_B64, MOBIL_KEYSTORE_PASSWORD, MOBIL_KEY_ALIAS).
+    val keystorePath = System.getenv("MOBIL_KEYSTORE")
+    signingConfigs {
+        if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+            create("mobil") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("MOBIL_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MOBIL_KEY_ALIAS") ?: "mobil"
+                keyPassword = System.getenv("MOBIL_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signée avec la clé de debug pour pouvoir être installée telle quelle.
-            // Pour une vraie publication, remplace par ta propre clé (voir README).
-            signingConfig = signingConfigs.getByName("debug")
+            // Sans clé fournie : clé de debug (installable, mais chaque machine a la sienne).
+            signingConfig = signingConfigs.findByName("mobil") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

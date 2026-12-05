@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #171a21; color: #e8eaf0; font: 18px/1.4 "Segoe UI", system-ui, sans-serif; }
+body { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.hint { margin: 0; font-size: 15px; color: #8b93a5; flex: none; }
+textarea { flex: 1 1 auto; min-height: 0; resize: none; font: inherit; font-size: 22px; color: #e8eaf0; background: #262b36; border: 2px solid #2a2f3a; border-radius: 12px; padding: 12px 14px; overflow: hidden; }
+textarea:focus { outline: 3px solid #4f8cff; outline-offset: 1px; }
+.row { flex: none; display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 10px; }
+button { min-height: 64px; font: inherit; font-size: 19px; color: #e8eaf0; background: #262b36; border: 1px solid #2a2f3a; border-radius: 12px; cursor: pointer; padding: 6px 8px; }
+button:hover { background: #2f3542; }
+button.primary { background: #4f8cff; border-color: #4f8cff; color: #fff; font-weight: 600; }
+button:disabled { opacity: .5; }
+.msg { margin: 0; min-height: 22px; font-size: 15px; flex: none; }
+.msg.ok { color: #3ecf8e; }
+.msg.err { color: #ff5d5d; }
+.dwell { position: fixed; pointer-events: none; z-index: 10; border: 4px solid #4f8cff; border-radius: 12px; overflow: hidden; }
+.dwell-bar { position: absolute; left: 0; bottom: 0; height: 7px; width: 0; background: #4f8cff; }
+.dwell-count { position: absolute; right: 1px; top: 1px; font-size: 13px; font-weight: 600; background: #4f8cff; color: #fff; padding: 0 3px; border-radius: 4px; }

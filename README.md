@@ -1,8 +1,29 @@
 # Mobil
 
-Utilise ton smartphone Android depuis ton PC Windows : écran, SMS, appels, notifications, photos et fichiers, en USB ou en Wi‑Fi. Gratuit et open source.
+Utilise ton smartphone Android depuis ton PC Windows ou ton Mac : écran, SMS, appels, notifications, photos et fichiers, en USB ou en Wi‑Fi. Gratuit et open source.
 
 > Version 0.2. Mobil s'appuie sur ADB et [scrcpy](https://github.com/Genymobile/scrcpy), et sur une petite app compagnon (« Mobil Compagnon ») que Mobil installe lui‑même sur le téléphone.
+
+## Relier le téléphone
+
+Le plus simple : **« ＋ Ajouter un téléphone » › Autour de moi**. Ouvre Mobil Compagnon sur le téléphone (même Wi‑Fi que le PC) : il apparaît dans la liste. Clique « Relier », vérifie que le téléphone affiche le même code à 6 chiffres que le PC et appuie sur « Autoriser ». Ensuite, le PC se reconnecte tout seul dès que le téléphone est sur le Wi‑Fi.
+
+Ce mode n'a besoin ni du câble ni des options pour les développeurs. Il donne les messages, appels, notifications, photos (aperçu) et la sonnerie. L'écran et les fichiers passent par adb (méthodes ci-dessous).
+
+Sécurité : échange de clés ECDH P‑256, puis chaque message est chiffré en AES‑256‑GCM. Le code à 6 chiffres est calculé à partir de la session et prouve qu'aucun intermédiaire ne s'est glissé entre le PC et le téléphone. Les reconnexions sont authentifiées par la clé de liaison (preuve HMAC liée à la session, jamais envoyée en clair).
+
+Autres méthodes (lien « Autres méthodes » dans la même fenêtre) :
+
+| Connexion | Ce qu'il faut | Fonctions |
+|---|---|---|
+| **Câble USB** | Débogage USB activé | Toutes, y compris l'écran et les fichiers |
+| **Wi‑Fi** | Même Wi‑Fi ; Débogage sans fil (Android 11+) avec un code, ou « Passer en Wi‑Fi » depuis le câble | Toutes |
+| **QR code** | Même Wi‑Fi, Android 11+ : Débogage sans fil › Associer avec un code QR, puis scanner l'écran du PC | Toutes |
+| **Bluetooth** | Téléphone relié une fois par câble/Wi‑Fi, appairé dans Windows, liaison Bluetooth activée dans Mobil Compagnon | Messages, appels, notifications, sonnerie, photos (aperçu) |
+
+Le Bluetooth est trop lent pour la vidéo : l'écran du téléphone et les transferts de fichiers demandent le câble ou le Wi‑Fi.
+
+Pour le Bluetooth, Windows doit présenter le téléphone comme un port COM. Si Mobil n'en trouve aucun : Paramètres Bluetooth › Plus d'options Bluetooth › Ports COM › Ajouter › Sortant › choisis le téléphone et le service « Mobil » (la liaison Bluetooth doit être activée dans l'app du téléphone à ce moment-là).
 
 ## Fonctions
 
@@ -32,9 +53,21 @@ Utilise ton smartphone Android depuis ton PC Windows : écran, SMS, appels, noti
    npm run setup
    npm start
    ```
-   `npm run setup` télécharge scrcpy 3.1 (qui contient adb) dans `vendor/`.
+   `npm run setup` télécharge scrcpy 5.0.1 (qui contient adb) dans `vendor/`.
 
 Pour créer un `.exe` portable à partager : `npm run dist` (le fichier arrive dans `dist/`).
+
+## Installation (Mac)
+
+Mobil marche aussi sur Mac, avec un téléphone **Android** (pas avec un iPhone : Apple ne le permet pas).
+
+- **Le plus simple** : télécharge le `.dmg` qui correspond à ton Mac (`mac-arm64` pour les Mac Apple Silicon M1, M2, M3…, `mac-x64` pour les Mac Intel), ouvre-le et glisse Mobil dans Applications. L'app n'est pas signée par Apple, il faut donc l'autoriser **la première fois** :
+  - **macOS 14 (Sonoma) et avant** : clic droit sur Mobil › **Ouvrir**, puis « Ouvrir ».
+  - **macOS 15 (Sequoia) et après** : ouvre Mobil une fois (macOS le bloque), puis va dans **Réglages Système › Confidentialité et sécurité**, descends jusqu'au message sur Mobil et clique **« Ouvrir quand même »**.
+  - Mobil n'a normalement pas besoin d'autorisation dans Confidentialité › Accessibilité ; si macOS en demande une, accepte-la pour Mobil.
+- **Depuis le code** : installe Node.js 20+, puis `npm install`, `npm run setup` (télécharge scrcpy pour macOS, vérifie sa somme SHA-256 et retire la quarantaine) et `npm start`. Pour fabriquer le `.dmg` : `npm run dist:mac`.
+
+Sur Mac, les raccourcis d'applications sont des fichiers `.command` posés sur le Bureau ; un double-clic ouvre l'app du téléphone dans Mobil. Le Contrôle vocal de macOS lit les noms des boutons de Mobil.
 
 ### Compiler l'app compagnon
 
@@ -71,6 +104,7 @@ Sur certains Xiaomi, active aussi « Débogage USB (paramètres de sécurité) �
 - Tout passe par la connexion ADB (câble USB ou Wi‑Fi local). Rien ne transite par Internet ni par un serveur.
 - Sur le téléphone, l'app compagnon n'écoute que sur 127.0.0.1 : elle n'est pas joignable depuis le réseau.
 - Le PC lui transmet un jeton secret à chaque démarrage, pour qu'aucune autre appli du téléphone ne puisse s'y connecter. Seul adb peut démarrer son service.
+- En Bluetooth, seul un PC appairé peut se connecter, et il doit présenter la clé de liaison reçue lors d'une connexion par câble ou Wi‑Fi.
 
 ## Distribution
 
@@ -85,8 +119,13 @@ main.js            processus principal Electron (IPC, chemins des outils)
 preload.js         pont sécurisé entre l'interface et le processus principal
 src/adb.js         commandes ADB : appareils, infos, Wi‑Fi, fichiers, touches
 src/mirror.js      lancement et suivi des fenêtres scrcpy
-src/companion.js   liaison avec l'app compagnon (tunnel adb + JSON)
-renderer/          interface (HTML, CSS, JS) ; phone.js = messages, appels, notifications, photos
+src/companion.js   liaison avec l'app compagnon (tunnel adb ou Bluetooth, lignes JSON)
+src/qrpair.js      association Wi‑Fi par QR code (mDNS d'adb)
+src/bluetooth.js   ports série Bluetooth (SPP)
+src/store.js       téléphones connus, clés de liaison, dernière adresse Wi‑Fi
+src/lan.js         recherche des téléphones sur le Wi‑Fi (UDP 28185) et liaison directe (TCP 28184)
+src/secure.js      canal chiffré PC ↔ téléphone (même calcul que SecureChannel.kt)
+renderer/          interface (HTML, CSS, JS) ; phone.js = messages, appels, notifications, photos ; connect.js = ajout d'un téléphone
 android/           app compagnon Android (Kotlin, sans dépendance)
 scripts/setup.js   téléchargement de scrcpy + adb
 test/              tests (npm test)

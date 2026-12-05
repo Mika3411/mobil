@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Écrire au téléphone</title>
+  <link rel="stylesheet" href="writer.css">
+  <script src="ui-size.js"></script>
+</head>
+<body>
+  <p class="hint">Écris ici (avec ta voix, ton clavier visuel ou le clavier), puis « Envoyer » : le texte arrive dans le champ sélectionné sur le téléphone.</p>
+  <textarea id="text" aria-label="Texte à envoyer au téléphone" placeholder="Écris ici…" autofocus></textarea>
+  <div class="row">
+    <button id="send" class="primary" aria-label="Envoyer le texte au téléphone">📤 Envoyer</button>
+    <button id="enter" aria-label="Touche Entrée du téléphone">↵ Entrée</button>
+    <button id="del" aria-label="Effacer un caractère sur le téléphone">⌫ Effacer</button>
+    <button id="clear" aria-label="Vider la zone de texte">🧹 Vider</button>
+    <button id="close" aria-label="Fermer la fenêtre d'écriture">✕ Fermer</button>
+  </div>
+  <p id="msg" class="msg" aria-live="polite"></p>
+  <script src="dwell.js"></script>
+  <script src="writer.js"></script>
+</body>
+</html>

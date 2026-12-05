@@ -1,28 +1,56 @@
 {
   "name": "mobil",
   "productName": "Mobil",
-  "version": "0.2.0",
-  "description": "Utiliser son smartphone Android depuis son PC Windows",
+  "version": "0.7.4",
+  "description": "Utiliser son smartphone Android depuis son PC Windows ou son Mac",
   "main": "main.js",
   "license": "MIT",
   "scripts": {
     "setup": "node scripts/setup.js",
     "start": "electron .",
-    "test": "node --test \"test/**/*.test.js\"",
-    "dist": "electron-builder --win portable"
+    "test": "node --test",
+    "dist": "electron-builder --win portable",
+    "dist:mac": "electron-builder --mac dmg"
   },
   "devDependencies": {
-    "electron": "33.2.1",
-    "electron-builder": "25.1.8"
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
   },
   "build": {
     "appId": "app.mobil.desktop",
+    "npmRebuild": false,
     "productName": "Mobil",
-    "files": ["main.js", "preload.js", "src/**", "renderer/**"],
-    "extraResources": [
-      { "from": "vendor/scrcpy", "to": "scrcpy" },
-      { "from": "vendor/companion.apk", "to": "companion.apk" }
+    "files": [
+      "main.js",
+      "preload.js",
+      "toolbar-preload.js",
+      "writer-preload.js",
+      "src/**",
+      "renderer/**"
     ],
-    "win": { "target": "portable" }
+    "extraResources": [
+      {
+        "from": "vendor/scrcpy",
+        "to": "scrcpy"
+      },
+      {
+        "from": "vendor/companion.apk",
+        "to": "companion.apk"
+      }
+    ],
+    "win": {
+      "target": "portable"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "hardenedRuntime": false,
+      "artifactName": "Mobil-${version}-mac-${arch}.${ext}"
+    }
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "serialport": "^13.0.0"
   }
 }

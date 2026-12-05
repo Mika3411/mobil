@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:">
   <title>Mobil</title>
   <link rel="stylesheet" href="style.css">
+  <script src="ui-size.js"></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -12,27 +13,12 @@
 
     <h3>Mes appareils</h3>
     <ul id="device-list" class="device-list"></ul>
-    <p id="no-device" class="muted small">Aucun téléphone détecté. Branche-le en USB et accepte le débogage sur l'écran du téléphone.</p>
+    <p id="no-device" class="muted small">Aucun téléphone relié pour l'instant.</p>
 
-    <details class="add-wifi">
-      <summary>Ajouter en Wi‑Fi</summary>
-      <form id="connect-form" class="stack">
-        <label>Adresse IP:port
-          <input id="connect-host" placeholder="192.168.1.42:5555" required>
-        </label>
-        <button type="submit">Se connecter</button>
-      </form>
-      <form id="pair-form" class="stack">
-        <p class="muted small">Android 11+ : Options pour les développeurs › Débogage sans fil › Associer avec un code.</p>
-        <label>Adresse d'association
-          <input id="pair-host" placeholder="192.168.1.42:37123" required>
-        </label>
-        <label>Code à 6 chiffres
-          <input id="pair-code" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
-        </label>
-        <button type="submit">Associer</button>
-      </form>
-    </details>
+    <button id="btn-add" class="primary add-btn" aria-label="Ajouter un téléphone">＋ Ajouter un téléphone</button>
+
+    <button id="btn-a11y" class="a11y-btn" aria-label="Accessibilité">♿ Accessibilité</button>
+    <button id="btn-trash" class="a11y-btn" aria-label="Corbeille">🗑 Corbeille</button>
 
     <div id="tools-warning" class="warning small" hidden></div>
   </aside>
@@ -40,12 +26,14 @@
   <main>
     <section id="empty" class="empty">
       <div class="empty-phone">📱</div>
-      <h1>Connecte ton téléphone</h1>
+      <h1>Relie ton téléphone</h1>
       <ol>
-        <li>Sur le téléphone : Paramètres › À propos › appuie 7 fois sur « Numéro de build ».</li>
-        <li>Dans Options pour les développeurs, active « Débogage USB ».</li>
-        <li>Branche le câble USB et accepte l'autorisation qui s'affiche.</li>
+        <li>Installe et ouvre <strong>Mobil Compagnon</strong> sur ton téléphone.</li>
+        <li>Mets le téléphone sur le même Wi‑Fi que ce PC.</li>
+        <li>Clique ci-dessous : ton téléphone apparaît, il suffit de le choisir.</li>
       </ol>
+      <button id="btn-add-empty" class="primary" aria-label="Ajouter un téléphone">＋ Ajouter un téléphone</button>
+      <button class="help-btn big-help" data-help="" aria-label="Aide à l'appairage">❓ Aide pour relier le téléphone</button>
     </section>
 
     <section id="device" hidden>
@@ -56,7 +44,7 @@
         </div>
         <div class="stats">
           <div class="stat"><span class="label">Batterie</span><span id="d-battery">—</span></div>
-          <div class="stat"><span class="label">Stockage</span><span id="d-storage">—</span></div>
+          <div class="stat adb-only"><span class="label">Stockage</span><span id="d-storage">—</span></div>
           <div class="stat"><span class="label">Connexion</span><span id="d-conn">—</span></div>
         </div>
       </header>
@@ -74,12 +62,17 @@
 
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="home">Accueil</button>
+        <button class="tab adb-only" data-tab="apps">Applications</button>
+        <button class="tab adb-only" data-tab="files">Fichiers</button>
         <button class="tab" data-tab="messages">Messages <span class="count" id="count-messages" hidden></span></button>
         <button class="tab" data-tab="calls">Appels</button>
+        <button class="tab" data-tab="contacts">Contacts</button>
         <button class="tab" data-tab="notifs">Notifications <span class="count" id="count-notifs" hidden></span></button>
         <button class="tab" data-tab="photos">Photos</button>
         <span class="link-status" id="link-status" title="App compagnon">○ Compagnon</span>
       </nav>
+
+      <p id="direct-note" class="muted small direct-note" hidden>Relié sans fil par Mobil Compagnon : messages, appels, notifications et photos. Pour voir l'écran et les fichiers, relie aussi le téléphone par câble ou par « Autres méthodes ».</p>
 
       <div id="link-banner" class="link-banner" hidden>
         <p id="link-msg">Ces fonctions utilisent l'app Mobil Compagnon sur le téléphone.</p>
@@ -87,66 +80,59 @@
       </div>
 
       <div class="pane" data-pane="home">
-      <div class="grid">
-        <div class="card mirror-card">
+        <div class="card mirror-card adb-only">
           <h2>Écran du téléphone</h2>
           <p class="muted small">Affiche l'écran dans une fenêtre et contrôle-le à la souris et au clavier. Copier‑coller et son inclus.</p>
-          <div class="options">
-            <label>Qualité
-              <select id="opt-size">
-                <option value="0">Maximale</option>
-                <option value="1600" selected>Haute (1600 px)</option>
-                <option value="1024">Moyenne (1024 px)</option>
-                <option value="720">Économique (720 px)</option>
-              </select>
-            </label>
-            <label class="check"><input type="checkbox" id="opt-screenoff"> Éteindre l'écran du téléphone</label>
-            <label class="check"><input type="checkbox" id="opt-awake" checked> Garder le téléphone éveillé</label>
-            <label class="check"><input type="checkbox" id="opt-noaudio"> Couper le son</label>
-            <label class="check"><input type="checkbox" id="opt-top"> Toujours au premier plan</label>
-            <label class="check"><input type="checkbox" id="opt-record"> Enregistrer en vidéo</label>
-          </div>
           <button id="btn-mirror" class="primary big">Afficher l'écran</button>
+          <button id="btn-screen-settings" class="big" aria-label="Réglages de l'écran">⚙ Réglages de l'écran</button>
+          <button id="btn-wifi" class="big" aria-label="Passer en Wifi">📶 Passer en Wi‑Fi (sans câble)</button>
+          <button id="btn-disconnect" class="big" hidden>Déconnecter le Wi‑Fi</button>
         </div>
+      </div>
 
-        <div class="card">
-          <h2>Raccourcis</h2>
-          <div class="keys">
-            <button data-key="back">◁ Retour</button>
-            <button data-key="home">○ Accueil</button>
-            <button data-key="recents">▢ Applis</button>
-            <button data-key="voldown">🔉 Vol −</button>
-            <button data-key="volup">🔊 Vol +</button>
-            <button data-key="power">⏻ Veille</button>
-          </div>
-          <div class="row">
-            <button id="btn-ring">🔔 Faire sonner le téléphone</button>
-          </div>
-          <div class="row">
-            <button id="btn-shot">📷 Capture d'écran</button>
-            <button id="btn-wifi">📶 Passer en Wi‑Fi</button>
-            <button id="btn-disconnect" hidden>Déconnecter</button>
-          </div>
+      <div class="pane" data-pane="apps" hidden>
+        <div class="files-head contacts-head">
+          <input id="apps-search" placeholder="Rechercher une application…" aria-label="Rechercher une application">
+          <button id="apps-select" aria-pressed="false" aria-label="Sélectionner des applications">☑ Sélectionner</button>
+          <button id="apps-refresh" title="Actualiser" aria-label="Actualiser les applications">⟳</button>
         </div>
+        <div class="photos-bar" id="apps-bar" hidden>
+          <button id="apps-all" aria-label="Sélectionner toutes les applications">Tout sélectionner</button>
+          <button id="apps-none" aria-label="Ne sélectionner aucune application">Aucune</button>
+          <button id="apps-shortcut" class="primary" aria-label="Créer le raccourci des applications choisies sur le bureau du PC" disabled>🔗 Créer le raccourci (0)</button>
+          <button id="apps-unshortcut" aria-label="Supprimer le raccourci des applications choisies sur le bureau du PC" disabled>✕ Supprimer le raccourci (0)</button>
+          <button id="apps-uninstall" class="danger" aria-label="Désinstaller du téléphone les applications choisies" disabled>⚠ Désinstaller (0)</button>
+          <span id="apps-status" class="photos-status" aria-live="polite"></span>
+        </div>
+        <div class="photos-confirm" id="apps-confirm" hidden>
+          <p id="apps-confirm-text"></p>
+          <button id="apps-confirm-yes" class="danger" aria-label="Oui, désinstaller du téléphone">Oui, désinstaller</button>
+          <button id="apps-confirm-no" aria-label="Annuler la désinstallation">Annuler</button>
+        </div>
+        <p class="muted small apps-note">L'application s'ouvre dans sa propre fenêtre sur le PC, sur un écran à part : le téléphone reste libre pour la personne qui le tient.</p>
+        <div id="apps-grid" class="apps-grid"></div>
+      </div>
 
-        <div class="card drop" id="drop">
+      <div class="pane" data-pane="files" hidden>
+      <div class="files-grid">
+        <div class="card drop adb-only" id="drop">
           <h2>Envoyer des fichiers</h2>
           <p class="muted small">Glisse des fichiers ici : ils arrivent dans le dossier Téléchargements du téléphone. Les fichiers .apk sont installés.</p>
           <button id="btn-pick">Choisir des fichiers…</button>
           <ul id="send-log" class="log"></ul>
         </div>
 
-        <div class="card files">
+        <div class="card files adb-only">
           <div class="files-head">
             <h2>Fichiers du téléphone</h2>
             <div class="row">
-              <button id="btn-up" title="Dossier parent">↑</button>
-              <button id="btn-refresh-files" title="Actualiser">⟳</button>
+              <button id="btn-up" title="Dossier parent" aria-label="Dossier parent">↑</button>
+              <button id="btn-refresh-files" title="Actualiser" aria-label="Actualiser les fichiers">⟳</button>
             </div>
           </div>
           <p class="path" id="files-path">/sdcard</p>
           <ul id="files" class="file-list"></ul>
-          <p class="muted small">Double-clic sur un fichier pour le copier dans les Téléchargements du PC.</p>
+          <p class="muted small">Clique sur un fichier (ou dis « clic » suivi de son nom) pour le copier dans les Téléchargements du PC.</p>
         </div>
       </div>
       </div>
@@ -155,19 +141,22 @@
         <div class="split">
           <div class="threads">
             <div class="threads-head">
-              <input id="thread-search" placeholder="Rechercher…">
-              <button id="btn-new-sms" title="Nouveau message">✎</button>
+              <input id="thread-search" placeholder="Rechercher…" aria-label="Rechercher une conversation">
+              <button id="btn-new-sms" title="Nouveau message" aria-label="Nouveau message">✎</button>
             </div>
             <ul id="threads" class="list"></ul>
           </div>
           <div class="conversation">
             <div class="conv-head" id="conv-head">
               <span id="conv-title" class="muted">Choisis une conversation</span>
-              <input id="conv-to" placeholder="Numéro du destinataire" hidden>
+              <div id="conv-to-row" class="conv-to-row" hidden>
+                <input id="conv-to" placeholder="Numéro du destinataire" aria-label="Numéro du destinataire" inputmode="tel">
+                <button type="button" id="btn-sms-contact" aria-label="Choisir un contact pour le message">📇 Contacts</button>
+              </div>
             </div>
             <div id="messages" class="messages"></div>
             <form id="sms-form" class="composer">
-              <textarea id="sms-body" rows="1" placeholder="Écris un SMS… (Entrée pour envoyer)" disabled></textarea>
+              <textarea id="sms-body" rows="1" aria-label="Message" placeholder="Écris un SMS… (Entrée pour envoyer)" disabled></textarea>
               <button type="submit" class="primary" id="sms-send" disabled>Envoyer</button>
             </form>
           </div>
@@ -179,24 +168,34 @@
           <div class="card">
             <h2>Appeler</h2>
             <form id="dial-form" class="row">
-              <input id="dial-number" placeholder="Numéro" inputmode="tel" class="dial-input">
-              <button type="submit" class="primary">📞 Appeler</button>
+              <input id="dial-number" placeholder="Numéro" aria-label="Numéro à appeler" inputmode="tel" class="dial-input">
+              <button type="button" id="btn-call-contact" aria-label="Choisir un contact à appeler">📇 Contacts</button>
+              <button type="submit" class="primary" aria-label="Appeler">📞 Appeler</button>
             </form>
             <p class="muted small">L'appel part du téléphone. Utilise le haut-parleur ou des écouteurs Bluetooth pour parler.</p>
           </div>
         </div>
-        <div class="card" style="margin-top:16px">
-          <div class="files-head"><h2>Journal d'appels</h2><button id="calls-refresh" title="Actualiser">⟳</button></div>
+        <div class="card mt16">
+          <div class="files-head"><h2>Journal d'appels</h2><button id="calls-refresh" title="Actualiser" aria-label="Actualiser les appels">⟳</button></div>
           <ul id="call-log" class="list"></ul>
         </div>
+      </div>
+
+      <div class="pane" data-pane="contacts" hidden>
+        <div class="files-head contacts-head">
+          <input id="book-search" placeholder="Rechercher un nom ou un numéro…" aria-label="Rechercher dans les contacts">
+          <button id="book-new" class="primary" aria-label="Nouveau contact">＋ Nouveau contact</button>
+          <button id="book-refresh" title="Actualiser" aria-label="Actualiser les contacts">⟳</button>
+        </div>
+        <ul id="book-list" class="list book-list"></ul>
       </div>
 
       <div class="pane" data-pane="notifs" hidden>
         <div class="files-head">
           <label class="check"><input type="checkbox" id="opt-toasts" checked> Afficher aussi dans Windows</label>
-          <div class="row" style="margin:0">
+          <div class="row m0">
             <button id="notifs-clear">Tout effacer</button>
-            <button id="notifs-refresh" title="Actualiser">⟳</button>
+            <button id="notifs-refresh" title="Actualiser" aria-label="Actualiser les notifications">⟳</button>
           </div>
         </div>
         <ul id="notifs" class="notifs"></ul>
@@ -204,8 +203,24 @@
 
       <div class="pane" data-pane="photos" hidden>
         <div class="files-head">
-          <p class="muted small">Photos récentes. Clique sur une photo pour la copier dans les Téléchargements du PC.</p>
-          <button id="photos-refresh" title="Actualiser">⟳</button>
+          <p class="muted small" id="photos-hint">Photos récentes. Touche une photo pour la voir en grand, ou glisse-la vers un dossier du PC.</p>
+          <div class="row m0 photos-tools">
+            <button id="photos-select" aria-pressed="false" aria-label="Sélectionner des photos">☑ Sélectionner</button>
+            <button id="photos-refresh" title="Actualiser" aria-label="Actualiser les photos">⟳</button>
+          </div>
+        </div>
+        <div class="photos-bar" id="photos-bar" hidden>
+          <button id="photos-all" aria-label="Tout sélectionner">Tout sélectionner</button>
+          <button id="photos-none" aria-label="Ne sélectionner aucune photo">Aucune</button>
+          <button id="photos-copy" class="primary" aria-label="Copier les photos choisies sur le PC" disabled>📋 Copier (0)</button>
+          <button id="photos-trash" class="danger adb-only" aria-label="Mettre les photos choisies à la corbeille" disabled>🗑 Supprimer (0)</button>
+          <span id="photos-status" class="photos-status" aria-live="polite"></span>
+        </div>
+        <div class="photos-confirm" id="photos-confirm" hidden>
+          <p id="photos-confirm-text">Mettre ces photos à la corbeille ?</p>
+          <button id="photos-confirm-yes" class="danger" aria-label="Oui, mettre les photos à la corbeille">Oui, mettre à la corbeille</button>
+          <button id="photos-confirm-no" aria-label="Annuler la suppression des photos">Annuler</button>
+          <p class="muted small">Les photos supprimées vont dans le dossier Mobil/Corbeille du téléphone : rien n'est effacé.</p>
         </div>
         <div id="photos" class="photos"></div>
         <button id="photos-more" hidden>Afficher plus</button>
@@ -213,8 +228,276 @@
     </section>
   </main>
 
+  <dialog id="add-dialog" class="add-dialog">
+    <div class="dlg-head">
+      <h2>Ajouter un téléphone</h2>
+      <button class="help-btn" data-help="" aria-label="Aide à l'appairage">❓ Aide</button>
+      <button id="add-close" class="x" title="Fermer" aria-label="Fermer">✕</button>
+    </div>
+    <section class="conn" data-conn-pane="nearby">
+      <ul id="nearby-list" class="list nearby"></ul>
+      <div id="pair-box" class="pair-box" hidden>
+        <p>Relier <strong id="pair-name">le téléphone</strong></p>
+        <div id="pair-code" class="pair-code">··· ···</div>
+        <p id="pair-msg" class="muted">Connexion au téléphone…</p>
+        <button id="pair-cancel">Annuler</button>
+        <button class="help-link" data-help="nearby" aria-label="Aide pour relier avec Mobil Compagnon">❓ Ça ne marche pas ?</button>
+      </div>
+      <details class="get-app">
+        <summary>Mobil Compagnon n'est pas encore sur le téléphone ?</summary>
+        <div class="qr-wrap">
+          <div class="qr-box small-qr"><img id="dl-qr" alt="QR code de téléchargement"></div>
+          <div>
+            <p>Scanne ce code avec l'appareil photo du téléphone pour télécharger l'app, puis ouvre-la.</p>
+            <p class="muted small">Android demandera d'autoriser l'installation depuis le navigateur : c'est normal pour une app hors Play Store.</p>
+            <p class="muted small" id="dl-url"></p>
+            <p class="muted small">Ou branche le téléphone une fois en USB (onglet Câble) : Mobil installe l'app tout seul.</p>
+          </div>
+        </div>
+      </details>
+      <button id="more-methods" class="linklike">Autres méthodes : câble, code Wi‑Fi, QR code, Bluetooth</button>
+    </section>
+
+    <nav class="tabs conn-tabs" id="conn-tabs" hidden>
+      <button class="tab" data-conn="nearby" aria-label="Autour">📡 Autour</button>
+      <button class="tab" data-conn="usb" aria-label="Câble">🔌 Câble</button>
+      <button class="tab" data-conn="wifi" aria-label="Wifi">📶 Wi‑Fi</button>
+      <button class="tab" data-conn="qr" aria-label="QR code">▦ QR code</button>
+      <button class="tab" data-conn="bt" aria-label="Bluetooth">ᛒ Bluetooth</button>
+    </nav>
+
+    <section class="conn" data-conn-pane="usb" hidden>
+      <p><strong>Le plus simple et le plus rapide.</strong> Toutes les fonctions, y compris l'écran.</p>
+      <ol class="steps">
+        <li>Sur le téléphone : Paramètres › À propos › appuie 7 fois sur « Numéro de build ».</li>
+        <li>Dans Options pour les développeurs, active « Débogage USB ».</li>
+        <li>Branche le câble USB et appuie sur « Autoriser » sur le téléphone.</li>
+      </ol>
+      <p class="muted small">Le téléphone apparaît tout seul dans la liste à gauche.</p>
+      <button class="help-link" data-help="usb" aria-label="Aide pour relier par câble">❓ Ça ne marche pas ?</button>
+    </section>
+
+    <section class="conn" data-conn-pane="wifi" hidden>
+      <p><strong>Sans câble, sur le même Wi‑Fi.</strong> Toutes les fonctions, y compris l'écran.</p>
+      <h3>Téléphones trouvés sur le réseau</h3>
+      <ul id="wifi-found" class="list compact"></ul>
+      <div class="cols">
+        <form id="pair-form" class="stack">
+          <h3>Associer avec un code</h3>
+          <p class="muted small">Android 11+ : Options pour les développeurs › Débogage sans fil › Associer avec un code.</p>
+          <label>Adresse d'association
+            <input id="pair-host" placeholder="192.168.1.42:37123" required>
+          </label>
+          <label>Code à 6 chiffres
+            <input id="wifi-code" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
+          </label>
+          <button type="submit">Associer</button>
+        </form>
+        <form id="connect-form" class="stack">
+          <h3>Se connecter avec l'adresse</h3>
+          <p class="muted small">Adresse affichée dans Débogage sans fil, ou celle obtenue avec « Passer en Wi‑Fi » quand le câble est branché.</p>
+          <label>Adresse IP:port
+            <input id="connect-host" placeholder="192.168.1.42:5555" required>
+          </label>
+          <button type="submit">Se connecter</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="conn" data-conn-pane="qr" hidden>
+      <p><strong>Le Wi‑Fi sans rien taper</strong> (Android 11+, même réseau Wi‑Fi que le PC).</p>
+      <div class="qr-wrap">
+        <div class="qr-box"><img id="qr-img" alt="QR code d'association"></div>
+        <ol class="steps">
+          <li>Sur le téléphone : Options pour les développeurs › <strong>Débogage sans fil</strong> (active-le).</li>
+          <li>Appuie sur <strong>« Associer l'appareil avec un code QR »</strong>.</li>
+          <li>Scanne ce code.</li>
+        </ol>
+      </div>
+      <p id="qr-status" class="qr-status">Préparation du QR code…</p>
+      <button class="help-link" data-help="qr" aria-label="Aide pour le QR code">❓ Ça ne marche pas ?</button>
+      <button id="qr-retry" hidden>Nouveau QR code</button>
+    </section>
+
+    <section class="conn" data-conn-pane="bt" hidden>
+      <p><strong>Sans câble ni Wi‑Fi.</strong> Messages, appels, notifications et sonnerie. L'écran et les fichiers demandent le câble ou le Wi‑Fi (le Bluetooth est trop lent pour la vidéo).</p>
+      <ol class="steps">
+        <li>Relie ce téléphone <strong>une fois</strong> par câble ou Wi‑Fi : Mobil récupère sa clé de liaison.</li>
+        <li>Dans l'app Mobil Compagnon du téléphone, appuie sur « Activer la liaison Bluetooth ».</li>
+        <li>Appaire le téléphone dans Windows : Paramètres › Bluetooth et appareils › Ajouter un appareil.</li>
+        <li>Si aucun port n'apparaît ci-dessous : Paramètres Bluetooth › Plus d'options › Ports COM › Ajouter › Sortant › choisis le téléphone et le service « Mobil ».</li>
+      </ol>
+      <div class="cols">
+        <label class="stack">Téléphone
+          <select id="bt-phone"></select>
+        </label>
+        <label class="stack">Port Bluetooth
+          <select id="bt-port"></select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="bt-refresh" aria-label="Actualiser Bluetooth">⟳ Actualiser</button>
+        <button id="bt-connect" class="primary">Se connecter en Bluetooth</button>
+      </div>
+      <p id="bt-msg" class="muted small"></p>
+      <button class="help-link" data-help="nearby" aria-label="Aide pour le Bluetooth">❓ Ça ne marche pas ?</button>
+    </section>
+  </dialog>
+
+  <dialog id="screen-dialog" class="add-dialog screen-dialog">
+    <div class="dlg-head">
+      <h2>Réglages de l'écran</h2>
+      <button id="screen-close" class="x" title="Fermer" aria-label="Fermer les réglages">✕</button>
+    </div>
+    <div class="options">
+      <label class="select-row">Qualité
+        <select id="opt-size" aria-label="Qualité de l'image">
+          <option value="0">Maximale</option>
+          <option value="1600" selected>Haute (1600 px)</option>
+          <option value="1024">Moyenne (1024 px)</option>
+          <option value="720">Économique (720 px)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="opt-screenoff"> Éteindre l'écran du téléphone</label>
+      <label class="check"><input type="checkbox" id="opt-awake" checked> Garder le téléphone éveillé</label>
+      <label class="check"><input type="checkbox" id="opt-noaudio"> Couper le son</label>
+      <label class="check"><input type="checkbox" id="opt-top"> Toujours au premier plan</label>
+      <label class="check"><input type="checkbox" id="opt-record"> Enregistrer en vidéo</label>
+      <label class="check"><input type="checkbox" id="opt-hid"> Mode compatible (clavier et souris vus comme de vrais périphériques, pour certaines applis bancaires)</label>
+    </div>
+    <button id="screen-ok" class="primary big">Terminé</button>
+  </dialog>
+
+  <dialog id="a11y-dialog" class="add-dialog a11y-dialog" aria-label="Accessibilité">
+    <div class="dlg-head">
+      <h2>Accessibilité</h2>
+      <button id="a11y-close" class="x" title="Fermer" aria-label="Fermer l'accessibilité">✕</button>
+    </div>
+    <h3>Taille des boutons</h3>
+    <div class="choice" role="group" aria-label="Taille des boutons">
+      <button id="ui-big" aria-label="Grands boutons">Grands</button>
+      <button id="ui-small" aria-label="Petits boutons">Petits</button>
+    </div>
+    <div class="dwell-settings">
+      <h3>Clic au survol</h3>
+      <p class="muted small">Garde la souris sur un bouton : il s'active tout seul à la fin du décompte.</p>
+      <label class="check"><input type="checkbox" id="dwell-on" aria-label="Activer le clic au survol"> Activer le clic au survol</label>
+      <div class="row" id="dwell-delay">
+        <button id="dwell-less" aria-label="Survol plus court" title="Plus court">−</button>
+        <span id="dwell-val" class="val" aria-live="polite"></span>
+        <button id="dwell-more" aria-label="Survol plus long" title="Plus long">＋</button>
+      </div>
+    </div>
+    <h3>Démarrage</h3>
+    <button id="autostart" class="autostart" aria-pressed="false" aria-label="Démarrer Mobil avec Windows">🚀 Démarrer Mobil avec Windows : non</button>
+    <p id="autostart-note" class="muted small"></p>
+    <button id="a11y-ok" class="primary big">Terminé</button>
+  </dialog>
+
+  <dialog id="contacts-dialog" class="add-dialog contacts-dialog" aria-label="Contacts">
+    <div class="dlg-head">
+      <h2 id="contacts-title">Choisir un contact</h2>
+      <button id="contacts-close" class="x" title="Fermer" aria-label="Fermer les contacts">✕</button>
+    </div>
+    <input id="contacts-search" placeholder="Rechercher un nom ou un numéro…" aria-label="Rechercher un contact">
+    <ul id="contacts-list" class="list contacts-list"></ul>
+  </dialog>
+
+  <dialog id="contact-edit" class="add-dialog contact-edit" aria-label="Contact">
+    <div class="dlg-head">
+      <h2 id="ce-title">Contact</h2>
+      <button id="ce-close" class="x" title="Fermer" aria-label="Fermer la fiche du contact">✕</button>
+    </div>
+    <label class="field">Nom
+      <input id="ce-name" aria-label="Nom du contact" autocomplete="off">
+    </label>
+    <div class="field">Numéros</div>
+    <ul id="ce-numbers" class="ce-numbers"></ul>
+    <button id="ce-add-number" aria-label="Ajouter un numéro">＋ Ajouter un numéro</button>
+    <div class="ce-actions" id="ce-actions">
+      <button id="ce-save" class="primary" aria-label="Enregistrer le contact">Enregistrer</button>
+      <button id="ce-call" aria-label="Appeler ce contact">📞 Appeler</button>
+      <button id="ce-sms" aria-label="Écrire un SMS à ce contact">✉ Écrire un SMS</button>
+      <button id="ce-delete" class="danger" aria-label="Supprimer le contact">Supprimer le contact</button>
+    </div>
+    <div class="ce-confirm" id="ce-confirm" hidden>
+      <p id="ce-confirm-text">Supprimer ce contact du téléphone ?</p>
+      <button id="ce-confirm-yes" class="danger" aria-label="Oui, supprimer le contact">Oui, supprimer</button>
+      <button id="ce-confirm-no" aria-label="Annuler la suppression">Annuler</button>
+    </div>
+  </dialog>
+
+  <dialog id="trash-dialog" class="photo-viewer trash-dialog" aria-label="Corbeille">
+    <div class="dlg-head">
+      <h2>🗑 Corbeille</h2>
+      <button id="trash-close" class="x" title="Fermer" aria-label="Fermer la corbeille">✕</button>
+    </div>
+    <nav class="tabs trash-tabs">
+      <button class="tab active" data-trash="photos" aria-label="Corbeille des photos">Photos</button>
+      <button class="tab" data-trash="contacts" aria-label="Corbeille des contacts">Contacts</button>
+    </nav>
+    <p class="muted small trash-note" id="trash-note"></p>
+    <div class="photos-bar">
+      <button id="trash-all" aria-label="Tout sélectionner dans la corbeille">Tout sélectionner</button>
+      <button id="trash-none" aria-label="Ne rien sélectionner dans la corbeille">Aucune</button>
+      <button id="trash-restore" class="primary" aria-label="Restaurer les éléments choisis" disabled>↩ Restaurer (0)</button>
+      <button id="trash-purge" class="danger" aria-label="Supprimer définitivement les éléments choisis" disabled>✕ Supprimer définitivement (0)</button>
+      <span id="trash-status" class="photos-status" aria-live="polite"></span>
+    </div>
+    <div class="photos-confirm" id="trash-confirm" hidden>
+      <p id="trash-confirm-text"></p>
+      <button id="trash-confirm-yes" class="danger" aria-label="Oui, supprimer définitivement">Oui, supprimer définitivement</button>
+      <button id="trash-confirm-no" aria-label="Annuler la suppression définitive">Annuler</button>
+    </div>
+    <div id="trash-grid" class="photos trash-grid"></div>
+  </dialog>
+
+  <dialog id="pair-help" class="photo-viewer pair-help" aria-label="Aide à l'appairage">
+    <div class="dlg-head">
+      <h2 id="ph-title">Aide à l'appairage</h2>
+      <button id="ph-close" class="x" title="Fermer" aria-label="Fermer l'aide">✕</button>
+    </div>
+    <div id="ph-home" class="ph-home">
+      <p>Choisis comment tu veux relier ton téléphone :</p>
+      <button data-ph="usb" aria-label="Aide pour relier par câble USB">🔌 Par câble USB<small>Le plus simple, toutes les fonctions</small></button>
+      <button data-ph="qr" aria-label="Aide pour relier en Wi-Fi avec un QR code">▦ En Wi‑Fi avec un QR code<small>Sans câble, Android 11 et plus</small></button>
+      <button data-ph="wifi" aria-label="Aide pour relier en Wi-Fi avec un code">📶 En Wi‑Fi avec un code<small>Sans câble, Android 11 et plus</small></button>
+      <button data-ph="nearby" aria-label="Aide pour relier avec Mobil Compagnon">📱 Avec Mobil Compagnon<small>Messages, appels, photos sans câble</small></button>
+    </div>
+    <div id="ph-step" class="ph-step" hidden>
+      <div id="ph-icon" class="ph-icon" aria-hidden="true"></div>
+      <h3 id="ph-step-title"></h3>
+      <ol id="ph-items" class="ph-items"></ol>
+      <button id="ph-dev" aria-label="Ouvrir les options pour les développeurs sur le téléphone" hidden>⚙️ Ouvrir les options développeur sur le téléphone (câble branché)</button>
+      <p id="ph-dev-msg" class="muted" aria-live="polite"></p>
+      <p id="ph-check" class="ph-check" aria-live="polite" hidden></p>
+    </div>
+    <div class="ph-nav">
+      <button id="ph-prev" hidden>◀ Précédent</button>
+      <button id="ph-next" class="primary" hidden>Suivant ▶</button>
+    </div>
+  </dialog>
+
+  <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo en grand">
+    <div class="viewer-stage">
+      <img id="viewer-img" alt="">
+      <div id="viewer-loading" class="viewer-loading" hidden><span class="spinner"></span> Chargement en grand…</div>
+    </div>
+    <p id="viewer-info" class="viewer-info"></p>
+    <div class="viewer-bar">
+      <button id="viewer-prev" aria-label="Photo précédente">◀ Précédente</button>
+      <button id="viewer-next" aria-label="Photo suivante">Suivante ▶</button>
+      <button id="viewer-copy" aria-label="Copier la photo sur le PC">⬇ Copier sur le PC</button>
+      <button id="viewer-close" class="primary" aria-label="Fermer la photo">✕ Fermer</button>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" hidden></div>
+  <script src="pager.js"></script>
+  <script src="dwell.js"></script>
   <script src="app.js"></script>
   <script src="phone.js"></script>
+  <script src="connect.js"></script>
+  <script src="pairhelp.js"></script>
 </body>
 </html>

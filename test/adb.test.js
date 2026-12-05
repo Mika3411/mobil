@@ -54,3 +54,92 @@ test('Mirror.buildArgs', () => {
   const args = m.buildArgs('abc', { maxSize: 1600, bitrate: 8, screenOff: true, stayAwake: true }, 'Pixel');
   assert.deepEqual(args, ['-s', 'abc', '--window-title', 'Pixel', '--max-size', '1600', '--video-bit-rate', '8M', '--turn-screen-off', '--stay-awake']);
 });
+
+test('parseContacts : regroupé par contact, favoris en premier, numéros sans doublon', () => {
+  const out = [
+    'Row: 0 contact_id=7, display_name=Zoé, data1=06 11 22 33 44, starred=0',
+    'Row: 1 contact_id=3, display_name=Alain Dupont, Fils, data1=+33 6 55 66 77 88, starred=0',
+    'Row: 2 contact_id=7, display_name=Zoé, data1=0611223344, starred=0',
+    'Row: 3 contact_id=7, display_name=Zoé, data1=01 02 03 04 05, starred=0',
+    'Row: 4 contact_id=9, display_name=Maman, data1=06 00 00 00 01, starred=1',
+    'Row: 5 contact_id=4, display_name=NULL, data1=12, starred=0',
+    'No result found.',
+  ].join('\n');
+  assert.deepEqual(a.parseContacts(out), [
+    { id: 9, name: 'Maman', starred: true, numbers: ['06 00 00 00 01'] },
+    { id: 3, name: 'Alain Dupont, Fils', starred: false, numbers: ['+33 6 55 66 77 88'] },
+    { id: 7, name: 'Zoé', starred: false, numbers: ['06 11 22 33 44', '01 02 03 04 05'] },
+  ]);
+});
+test('parseAppList : libellés avec espaces, apps système et installées, tri', () => {
+  const { parseAppList } = require('../src/mirror');
+  const out = [
+    '[server] INFO: List of apps:',
+    ' * Horloge                        com.sec.android.app.clockpackage',
+    ' - AirDroid Cast                  com.sand.aircast',
+    ' * Appareil photo                 com.sec.android.app.camera',
+    'INFO: rien',
+  ].join('\n');
+  assert.deepEqual(parseAppList(out), [
+    { label: 'AirDroid Cast', pkg: 'com.sand.aircast', system: false },
+    { label: 'Appareil photo', pkg: 'com.sec.android.app.camera', system: true },
+    { label: 'Horloge', pkg: 'com.sec.android.app.clockpackage', system: true },
+  ]);
+});
+
+test('Mirror.buildArgs : une app seule sur un écran virtuel, paquet vérifié', () => {
+  const args = new Mirror().buildArgs('X', { app: 'com.sec.android.app.clockpackage' }, 'Horloge');
+  assert.deepEqual(args.slice(-4), ['--new-display', '--start-app=com.sec.android.app.clockpackage', '--no-vd-destroy-content', '--display-ime-policy=local']);
+  assert.throws(() => new Mirror().buildArgs('X', { app: 'com.x;rm -rf' }, 'T'));
+});
+
+test('photos : noms sûrs et sans écrasement', () => {
+  const { safeName, uniqueName } = require('../src/photos');
+  assert.equal(safeName('/sdcard/DCIM/a:b?.jpg'), 'a_b_.jpg');
+  assert.equal(safeName('CON.jpg'), 'photo.jpg');
+  assert.equal(safeName(''), 'photo.jpg');
+  const taken = new Set(['IMG.jpg', 'IMG (2).jpg']);
+  assert.equal(uniqueName('IMG.jpg', n => taken.has(n)), 'IMG (3).jpg');
+  assert.equal(uniqueName('new.jpg', n => taken.has(n)), 'new.jpg');
+});
+
+test('corbeille : chemins de photos et noms de fichiers vérifiés', () => {
+  assert.equal(a.trashablePath('/sdcard/DCIM/Camera/IMG_1.jpg'), '/sdcard/DCIM/Camera/IMG_1.jpg');
+  assert.equal(a.trashablePath('/storage/emulated/0/Pictures/x.jpg'), '/storage/emulated/0/Pictures/x.jpg');
+  for (const bad of ['/system/x.jpg', '/sdcard/../data/x', '/sdcard/Mobil/Corbeille/x.jpg', 'sdcard/x.jpg', '/sdcard/a\nb']) {
+    assert.throws(() => a.trashablePath(bad), bad);
+  }
+  assert.equal(a.trashName('IMG (2).jpg'), 'IMG (2).jpg');
+  for (const bad of ['../x.jpg', 'a/b.jpg', '.mobil-index.json', '']) assert.throws(() => a.trashName(bad), bad);
+});
+
+test('désinstallation : jamais une app système ni Mobil Compagnon', () => {
+  const user = a.parsePmList('package:com.sand.aircast\npackage:app.mobil.companion\r\npackage:com.test.demo\nbruit\n');
+  assert.deepEqual([...user].sort(), ['app.mobil.companion', 'com.sand.aircast', 'com.test.demo']);
+  assert.equal(a.uninstallRefusal('com.sand.aircast', user), null);
+  assert.match(a.uninstallRefusal('app.mobil.companion', user), /Compagnon/);
+  assert.match(a.uninstallRefusal('com.android.chrome', user), /système/);
+  assert.match(a.uninstallRefusal('com.x;rm -rf /', user), /inconnue/);
+});
+
+test('parseRotation : rotation réellement affichée', () => {
+  assert.equal(a.parseRotation('  mCurrentRotation=ROTATION_90 mLastOrientation=-1'), 1);
+  assert.equal(a.parseRotation('mCurrentRotation=ROTATION_0'), 0);
+  assert.equal(a.parseRotation('mCurrentRotation=3'), 3);
+  assert.equal(a.parseRotation('rien'), null);
+});
+
+test('écrire : découpage du texte et échappement pour « input text »', () => {
+  const { splitText, inputTextArg, asciiFallback, typeText } = require('../src/typing');
+  assert.deepEqual(splitText('Bonjour été\nOK'), [
+    { type: 'ascii', value: 'Bonjour ' }, { type: 'unicode', value: 'é' }, { type: 'ascii', value: 't' },
+    { type: 'unicode', value: 'é' }, { type: 'enter', value: '' }, { type: 'ascii', value: 'OK' },
+  ]);
+  assert.equal(inputTextArg("l'heure & 50%"), "'l'\\''heure%s&%s50\\%'");
+  assert.equal(asciiFallback('Noël, œuf… « ça »'), 'Noel, oeuf... " ca "');
+  const calls = [];
+  return typeText(async a => { calls.push(a[1]); }, 'X', 42, 'a b\né', null).then(r => {
+    assert.deepEqual(calls, ["input -d 42 text 'a%sb'", 'input -d 42 keyevent KEYCODE_ENTER', "input -d 42 text 'e'"]);
+    assert.equal(r.degraded, true);
+  });
+});

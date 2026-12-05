@@ -1,9 +1,18 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage } = require('electron');
 const path = require('path');
+const os = require('os');
 const fs = require('fs');
 const adb = require('./src/adb');
 const { Mirror } = require('./src/mirror');
-const { CompanionLink } = require('./src/companion');
+const { followWindow } = require('./src/follow');
+const { CompanionLink, BluetoothLink } = require('./src/companion');
+const bluetooth = require('./src/bluetooth');
+const { QrPairing } = require('./src/qrpair');
+const { LanLink, discover } = require('./src/lan');
+const { Store } = require('./src/store');
+const QRCode = require('qrcode');
+
+const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
 
 const exe = process.platform === 'win32' ? '.exe' : '';
 
@@ -34,17 +43,36 @@ function findApk() {
   return candidates.find(p => fs.existsSync(p)) || null;
 }
 
-const links = new Map(); // serial -> CompanionLink
+const links = new Map(); // serial -> CompanionLink | BluetoothLink | LanLink
+const adbPhones = new Map(); // serial adb -> identifiant du téléphone (pour ne pas l'afficher deux fois)
 
 function getLink(serial) {
   let link = links.get(serial);
   if (!link) {
+    if (serial.startsWith('bt:')) throw new Error('Téléphone Bluetooth non connecté');
+    if (serial.startsWith('net:')) throw new Error('Téléphone Wi‑Fi non connecté');
     link = new CompanionLink(serial, findApk());
-    link.on('state', st => send('companion:state', { serial, ...st }));
-    link.on('event', (event, data) => send('companion:event', { serial, event, data }));
-    links.set(serial, link);
+    link.on('key', k => {
+      try { store.rememberKey(k.deviceId, k.key, k.name); send('bt:phones', store.phones()); } catch { /* disque plein ? */ }
+      // Relié par câble : inutile de garder aussi la liaison Wi‑Fi directe.
+      adbPhones.set(serial, k.deviceId);
+      const direct = links.get(`net:${k.deviceId}`);
+      if (direct) direct.close();
+    });
+    link.on('state', st => { if (!st.connected) adbPhones.delete(serial); });
+    wireLink(link);
   }
   return link;
+}
+
+function wireLink(link) {
+  const serial = link.serial;
+  link.on('state', st => {
+    send('companion:state', { serial, ...st });
+    if (/^(bt|net):/.test(serial)) directChanged();
+  });
+  link.on('event', (event, data) => send('companion:event', { serial, event, data }));
+  links.set(serial, link);
 }
 
 function send(channel, payload) {
@@ -55,8 +83,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1100,
     height: 720,
-    minWidth: 820,
-    minHeight: 560,
+    minWidth: 980,
+    minHeight: 680,
     title: 'Mobil',
     backgroundColor: '#0f1115',
     autoHideMenuBar: true,
@@ -67,7 +95,11 @@ function createWindow() {
       sandbox: true,
     },
   });
+  // Fenêtre agrandie : les gros boutons tiennent sans aucune barre de défilement.
+  win.maximize();
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // Les barres de boutons ne doivent pas garder l'app ouverte une fois la fenêtre principale fermée.
+  win.on('closed', () => app.quit());
   // Les liens externes s'ouvrent dans le navigateur, jamais dans l'app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) shell.openExternal(url);
@@ -75,8 +107,8 @@ function createWindow() {
   });
 }
 
-mirror.on('started', e => win && win.webContents.send('mirror:state', { ...e, running: true }));
-mirror.on('stopped', e => win && win.webContents.send('mirror:state', { ...e, running: false }));
+mirror.on('started', e => win && win.webContents.send(e.app ? 'apps:state' : 'mirror:state', { ...e, running: true }));
+mirror.on('stopped', e => win && win.webContents.send(e.app ? 'apps:state' : 'mirror:state', { ...e, running: false }));
 
 // Chaque handler renvoie { ok, data } ou { ok:false, error } pour un affichage simple côté interface.
 function handle(channel, fn) {
@@ -89,10 +121,16 @@ function handle(channel, fn) {
 handle('tools:status', () => ({ adb: mirror.adbPath, scrcpy: mirror.scrcpyPath }));
 handle('devices:list', () => adb.listDevices());
 handle('device:info', serial => adb.deviceInfo(serial));
-handle('device:wifi', serial => adb.switchToWifi(serial));
-handle('device:connect', host => adb.connect(host));
+const rememberAdbHost = out => {
+  const m = /(\d{1,3}(?:\.\d{1,3}){3}:\d{1,5})/.exec(out || '');
+  if (m) store.addAdbHost(m[1]);
+  return out;
+};
+handle('device:wifi', async serial => rememberAdbHost(await adb.switchToWifi(serial)));
+handle('device:connect', async host => rememberAdbHost(await adb.connect(host)));
 handle('device:pair', (host, code) => adb.pair(host, code));
-handle('device:disconnect', serial => adb.disconnect(serial));
+let manualDisconnectAt = 0;
+handle('device:disconnect', serial => { store.removeAdbHost(serial); manualDisconnectAt = Date.now(); return adb.disconnect(serial); });
 handle('device:key', (serial, name) => adb.key(serial, name));
 
 handle('companion:connect', serial => getLink(serial).connect());
@@ -103,23 +141,597 @@ handle('companion:status', serial => {
 });
 const ALLOWED = new Set(['permissions', 'sms.threads', 'sms.messages', 'sms.send', 'calls.log', 'call.dial',
   'call.answer', 'call.end', 'notif.list', 'notif.dismiss', 'notif.reply', 'notif.action',
-  'photos.list', 'photos.thumb', 'phone.ring', 'phone.stopRing']);
+  'photos.list', 'photos.thumb', 'phone.ring', 'phone.stopRing', 'status', 'contacts.list', 'apps.icons']);
+// Contacts du téléphone : par l'app compagnon ; si elle est trop ancienne et que le téléphone est relié par adb, lecture directe.
+handle('contacts:list', async serial => {
+  try {
+    return await getLink(serial).request('contacts.list', {});
+  } catch (err) {
+    if (/^(bt|net):/.test(serial)) throw err;
+    return adb.contacts(serial);
+  }
+});
+// Modifier les contacts : seulement par l'app compagnon (version 5 ou plus).
+const cleanNumbers = numbers => (Array.isArray(numbers) ? numbers : [])
+  .map(n => String(n).trim().slice(0, 40)).filter(Boolean).slice(0, 20);
+const cleanName = name => String(name || '').trim().slice(0, 120);
+handle('contacts:add', (serial, name, numbers) => {
+  const c = { name: cleanName(name), numbers: cleanNumbers(numbers) };
+  if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
+  return getLink(serial).request('contacts.add', c);
+});
+// Modifier et supprimer : l'app compagnon (version 7 ou plus) revérifie chaque fiche brute
+// (appartenance, nom attendu, non supprimée) avant de toucher quoi que ce soit.
+function contactTarget(id, expectName, raws) {
+  if (!Number.isSafeInteger(id) || id < 0) throw new Error('Contact inconnu');
+  const name = String(expectName || '');
+  if (!name) throw new Error('Contact inconnu');
+  const list = Array.isArray(raws) ? raws : [];
+  if (!list.length || list.length > 5 || !list.every(r => Number.isSafeInteger(r) && r >= 0)) {
+    throw new Error('Mets à jour Mobil Compagnon pour modifier les contacts');
+  }
+  // « contactId » et jamais « id » : « id » est le numéro de la requête vers le compagnon.
+  return { contactId: id, expectName: name, raws: list };
+}
+handle('contacts:update', (serial, id, expectName, raws, name, numbers) => {
+  const c = { ...contactTarget(id, expectName, raws), name: cleanName(name), numbers: cleanNumbers(numbers) };
+  if (!c.name && !c.numbers.length) throw new Error('Indique un nom ou un numéro');
+  return getLink(serial).request('contacts.update', c);
+});
+// Avant de supprimer, Mobil garde une copie du contact dans sa corbeille (restaurable).
+handle('contacts:delete', async (serial, id, expectName, raws) => {
+  const t = contactTarget(id, expectName, raws);
+  const list = await getLink(serial).request('contacts.list', {});
+  const c = (Array.isArray(list) ? list : []).find(x => x.id === t.contactId && x.name === t.expectName);
+  if (!c) throw new Error('Ce contact a changé sur le téléphone : rouvre sa fiche');
+  const key = store.addContactTrash({ name: c.name, numbers: c.numbers || [], starred: !!c.starred, phoneSerial: serial });
+  try {
+    return await getLink(serial).request('contacts.delete', t);
+  } catch (err) {
+    store.removeContactTrash([key]);
+    throw err;
+  }
+});
+
 handle('companion:request', (serial, cmd, params) => {
   if (!ALLOWED.has(cmd)) throw new Error('Commande non autorisée');
   return getLink(serial).request(cmd, params || {});
 });
+// ---------- Bluetooth ----------
+handle('bt:available', () => bluetooth.available());
+handle('bt:ports', () => bluetooth.listPorts());
+handle('bt:phones', () => store.phones());
+handle('bt:forget', id => { store.forget(id); return store.phones(); });
+handle('bt:connect', async (phoneId, portPath) => {
+  const phone = store.phone(phoneId);
+  if (!phone) throw new Error('Téléphone inconnu : relie-le d\'abord une fois par câble ou Wi‑Fi.');
+  if (!/^[\w./\\:-]+$/.test(portPath || '')) throw new Error('Port invalide');
+  const serial = `bt:${phoneId}`;
+  const old = links.get(serial);
+  if (old) { old.removeAllListeners(); await old.close(); links.delete(serial); }
+  const link = new BluetoothLink(serial, { path: portPath, key: phone.key, openPort: bluetooth.openPort });
+  wireLink(link);
+  try {
+    await link.connect();
+  } catch (err) {
+    links.delete(serial);
+    throw err;
+  }
+  store.setPort(phoneId, portPath);
+  return { serial, name: phone.name, port: portPath };
+});
+handle('bt:disconnect', async serial => {
+  const l = links.get(serial);
+  if (l) { await l.close(); links.delete(serial); }
+});
+handle('bt:linked', () => [...links.values()]
+  .filter(l => l instanceof BluetoothLink && l.connected)
+  .map(l => ({ serial: l.serial, name: (store.phone(l.serial.slice(3)) || {}).name || 'Téléphone', port: l.path })));
+
+// ---------- Autour de moi : Mobil Compagnon sur le même Wi‑Fi ----------
+const seen = new Map(); // id -> { id, name, host, port, at }
+
+async function scanLan() {
+  const found = await discover();
+  const now = Date.now();
+  for (const f of found) seen.set(f.id, { ...f, at: now });
+  return found;
+}
+
+function directChanged() { send('direct:changed', null); }
+
+function newLanLink(id, host, port, key) {
+  const link = new LanLink(`net:${id}`, { host, port, key });
+  wireLink(link);
+  link.on('state', st => {
+    if (st.connected) return;
+    if (links.get(link.serial) === link) links.delete(link.serial);
+    directChanged();
+  });
+  return link;
+}
+
+const connecting = new Map(); // id -> promise
+
+/** Reconnexion à un téléphone déjà relié à ce PC. */
+function connectLan(id) {
+  if (connecting.has(id)) return connecting.get(id);
+  const p = (async () => {
+    const existing = links.get(`net:${id}`);
+    if (existing && existing.connected) return existing.info;
+    const phone = store.phone(id);
+    if (!phone || !phone.key) throw new Error("Ce téléphone n'est pas encore relié à ce PC.");
+    const where = seen.get(id) || (phone.lanHost ? { host: phone.lanHost, port: phone.lanPort } : null);
+    if (!where) throw new Error('Téléphone introuvable sur le Wi‑Fi. Ouvre Mobil Compagnon dessus.');
+    const link = newLanLink(id, where.host, where.port, phone.key);
+    try {
+      await link.connect();
+    } catch (err) {
+      if (links.get(link.serial) === link) links.delete(link.serial);
+      throw err;
+    }
+    store.setLan(id, where.host, where.port);
+    directChanged();
+    return link.info;
+  })();
+  connecting.set(id, p);
+  p.finally(() => connecting.delete(id)).catch(() => {});
+  return p;
+}
+
+let pairing = null;
+handle('net:pair', async id => {
+  const where = seen.get(id);
+  if (!where) throw new Error('Téléphone introuvable : relance la recherche.');
+  if (pairing) { pairing.close(); pairing = null; }
+  const old = links.get(`net:${id}`);
+  if (old) await old.close();
+  const link = newLanLink(id, where.host, where.port, null);
+  pairing = link;
+  link.on('key', k => {
+    try { store.rememberKey(id, k.key, where.name); store.setLan(id, where.host, where.port); } catch { /* disque plein ? */ }
+  });
+  try {
+    await link.pair(`${os.hostname()}`, code => send('net:code', { id, code }));
+  } catch (err) {
+    if (links.get(link.serial) === link) links.delete(link.serial);
+    throw err;
+  } finally {
+    if (pairing === link) pairing = null;
+  }
+  directChanged();
+  return { serial: link.serial, name: where.name };
+});
+handle('net:cancelPair', async () => { if (pairing) { const l = pairing; pairing = null; await l.close(); links.delete(l.serial); } });
+handle('net:connect', async id => { await connectLan(id); return { serial: `net:${id}` }; });
+handle('net:forget', async id => {
+  const l = links.get(`net:${id}`);
+  if (l) await l.close();
+  store.forget(id);
+  directChanged();
+});
+
+/** Tout ce qu'on trouve autour : Mobil Compagnon en Wi‑Fi et débogage sans fil déjà associé. */
+handle('nearby:scan', async () => {
+  const [lan, mdns] = await Promise.all([
+    scanLan().catch(() => []),
+    adb.mdnsServices().catch(() => []),
+  ]);
+  const viaAdb = new Set(adbPhones.values());
+  const phones = lan.map(p => {
+    const known = store.phone(p.id);
+    const link = links.get(`net:${p.id}`);
+    return {
+      id: p.id,
+      name: p.name,
+      host: p.host,
+      known: !!(known && known.key),
+      connected: !!(link && link.connected) || viaAdb.has(p.id),
+    };
+  });
+  const adbWifi = mdns.filter(s => s.type.startsWith('_adb-tls-connect'));
+  return { phones, adb: adbWifi };
+});
+
+// Reconnexion automatique, en fond, des téléphones déjà reliés.
+const lastTry = new Map();
+// Après un redémarrage du PC, adb a oublié les téléphones en Wi‑Fi : on les rappelle tout seul.
+const lastAdbTry = new Map();
+async function reconnectAdbWifi() {
+  const hosts = store.adbHosts();
+  // Débogage sans fil (Android 11+) déjà associé : le port change à chaque fois, on le retrouve sur le réseau.
+  // (sauf juste après une déconnexion volontaire, pour ne pas reconnecter aussitôt)
+  if (Date.now() - manualDisconnectAt > 10 * 60000) try {
+    for (const svc of await adb.mdnsServices()) {
+      if (svc.type.startsWith('_adb-tls-connect') && !hosts.includes(svc.address)) hosts.push(svc.address);
+    }
+  } catch { /* pas de recherche réseau */ }
+  if (!hosts.length) return;
+  let present;
+  try { present = new Set((await adb.listDevices()).map(d => d.serial)); } catch { return; }
+  for (const h of hosts) {
+    if (present.has(h) || Date.now() - (lastAdbTry.get(h) || 0) < 30000) continue;
+    lastAdbTry.set(h, Date.now());
+    adb.connect(h).catch(() => {});
+  }
+}
+
+async function autoConnect() {
+  reconnectAdbWifi().catch(() => {});
+  await scanLan().catch(() => []);
+  const viaAdb = new Set(adbPhones.values());
+  for (const p of store.phones()) {
+    if (!p.hasKey || viaAdb.has(p.id) || connecting.has(p.id)) continue;
+    const l = links.get(`net:${p.id}`);
+    if (l && l.connected) continue;
+    const s = seen.get(p.id);
+    const fresh = s && Date.now() - s.at < 30000;
+    // Pas vu dans la recherche : on tente quand même la dernière adresse, mais rarement.
+    if (!fresh && Date.now() - (lastTry.get(p.id) || 0) < 60000) continue;
+    if (!fresh && !p.lanHost) continue;
+    lastTry.set(p.id, Date.now());
+    connectLan(p.id).catch(() => {});
+  }
+}
+
+handle('direct:linked', () => [...links.values()]
+  .filter(l => l.connected && (l instanceof BluetoothLink || l instanceof LanLink))
+  .map(l => {
+    const bt = l instanceof BluetoothLink;
+    const id = l.serial.slice(bt ? 3 : 4);
+    const phone = store.phone(id) || {};
+    return { serial: l.serial, kind: bt ? 'bt' : 'net', name: phone.name || 'Téléphone', detail: bt ? l.path : l.host };
+  }));
+
+const APK_URL = 'https://github.com/Mika3411/mobil/releases/latest/download/companion.apk';
+handle('app:downloadQr', async () => ({
+  url: APK_URL,
+  dataUrl: await QRCode.toDataURL(APK_URL, { margin: 1, width: 220, color: { dark: '#000000', light: '#ffffff' } }),
+}));
+
+// ---------- Wi‑Fi : QR code et découverte ----------
+let qr = null;
+handle('qr:start', async () => {
+  if (qr) qr.cancel();
+  const session = new QrPairing();
+  qr = session;
+  const dataUrl = await QRCode.toDataURL(session.text, { margin: 1, width: 280, color: { dark: '#000000', light: '#ffffff' } });
+  session.on('status', status => qr === session && send('qr:status', { status }));
+  session.run()
+    .then(address => qr === session && send('qr:status', { status: 'done', address }))
+    .catch(err => qr === session && !session.cancelled && send('qr:status', { status: 'error', error: err.message }));
+  return { dataUrl, name: session.name };
+});
+handle('qr:cancel', () => { if (qr) qr.cancel(); qr = null; });
+handle('wifi:discover', async () => (await adb.mdnsServices())
+  .filter(s => s.type.startsWith('_adb-tls-connect')));
+
+// ---------- démarrer Mobil avec Windows ----------
+// L'exe portable se décompresse dans un dossier temporaire à chaque lancement : c'est le fichier .exe
+// d'origine (PORTABLE_EXECUTABLE_FILE) qu'il faut lancer au démarrage, jamais process.execPath.
+function autostartTarget() {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return null;
+  if (process.env.PORTABLE_EXECUTABLE_FILE) return process.env.PORTABLE_EXECUTABLE_FILE;
+  return app.isPackaged ? process.execPath : null;
+}
+handle('autostart:get', () => {
+  const exe = autostartTarget();
+  if (!exe) return { available: false, enabled: false, exe: null };
+  const s = app.getLoginItemSettings({ path: exe });
+  return { available: true, enabled: !!s.openAtLogin, exe };
+});
+handle('autostart:set', on => {
+  const exe = autostartTarget();
+  if (!exe) throw new Error("Disponible avec Mobil installé (fichier Mobil.exe), pas en mode développement");
+  app.setLoginItemSettings({ openAtLogin: !!on, path: exe, args: [] });
+  return !!app.getLoginItemSettings({ path: exe }).openAtLogin;
+});
+
+// Aide à l'appairage : ouvre l'écran « Options pour les développeurs » du téléphone branché.
+handle('device:devSettings', async () => {
+  const d = (await adb.listDevices()).find(x => x.state === 'device');
+  if (!d) throw new Error('aucun téléphone autorisé par câble ou Wi‑Fi adb pour l\'instant');
+  await adb.run(['shell', 'am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS'], { serial: d.serial });
+  return d.model || d.serial;
+});
+
 handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
-handle('mirror:start', (serial, opts, title) => {
+// ---------- barre de boutons à côté de l'écran du téléphone ----------
+// Taille de la barre : grands boutons par défaut, la barre envoie la taille choisie dans « Accessibilité ».
+let TOOLBAR_W = 92;
+let TOOLBAR_H_MAX = 13 * 72 + 16; // 13 gros boutons de 64 px (barre de l'écran complet)
+const toolbarHeight = () => screen.getPrimaryDisplay().workArea.height - 40;
+const HINT_W = 250; // place prise à droite par la bulle d'aide au survol
+const toolbars = new Map(); // serial -> BrowserWindow
+const followers = new Map(); // serial -> suivi de la fenêtre scrcpy
+
+/** Place l'écran du téléphone au centre et garde la place de la barre à sa droite. */
+const mirrorRatio = new Map(); // serial -> largeur/hauteur de l'écran du téléphone (portrait)
+const mirrorLandscape = new Map(); // serial -> téléphone affiché en paysage
+
+async function mirrorLayout(serial, maxSize) {
+  const area = screen.getPrimaryDisplay().workArea;
+  let size = null;
+  try { size = await adb.screenSize(serial); } catch { /* taille inconnue */ }
+  const ratio = size && size.width && size.height ? Math.min(size.width, size.height) / Math.max(size.width, size.height) : 0.46;
+  let h = area.height - 90;
+  if (maxSize > 0) h = Math.min(h, maxSize);
+  mirrorRatio.set(serial, ratio);
+  adb.currentRotation(serial).then(r => mirrorLandscape.set(serial, r === 1 || r === 3), () => {});
+  const w = Math.round(h * ratio);
+  const x = area.x + Math.round((area.width - w - TOOLBAR_W - 24) / 2);
+  const y = area.y + 40;
+  return { windowX: x, windowY: y, windowHeight: h, toolbarX: x + w, toolbarY: y };
+}
+
+function openToolbar(serial, x, y) {
+  closeToolbar(serial);
+  const t = new BrowserWindow({
+    x, y, width: TOOLBAR_W, height: toolbarHeight(),
+    frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, alwaysOnTop: true, transparent: true, backgroundColor: '#00000000', show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'toolbar-preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+      additionalArguments: [`--mobil-serial=${serial}`],
+    },
+  });
+  t.loadFile(path.join(__dirname, 'renderer', 'toolbar.html'));
+  // macOS : la barre doit rester visible même quand la fenêtre du téléphone passe en plein écran.
+  if (process.platform === 'darwin') t.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  t.once('ready-to-show', () => t.showInactive());
+  t.on('closed', () => { if (toolbars.get(serial) === t) toolbars.delete(serial); });
+  toolbars.set(serial, t);
+  attachToolbar(serial, t);
+}
+
+/** Garde la barre collée au bord droit de la fenêtre du téléphone, même quand on la déplace. */
+/**
+ * Où mettre la barre par rapport à la fenêtre du téléphone (d, en DIP) :
+ * 1. fenêtre agrandie ou plein écran avec bandes noires : dans la fenêtre, juste à droite de l'image ;
+ * 2. sinon à l'extérieur à droite, 3. à l'extérieur à gauche, 4. dans la fenêtre contre le bord droit.
+ * Toujours entièrement visible sur l'écran qui contient la fenêtre (barre des tâches comprise en plein écran).
+ */
+const toolbarHeights = new WeakMap(); // fenêtre de barre -> hauteur voulue
+
+function toolbarPlace(d, ratio, landscape = false, wantH = TOOLBAR_H_MAX) {
+  const disp = screen.getDisplayMatching({ x: Math.round(d.x), y: Math.round(d.y), width: Math.max(1, Math.round(d.width)), height: Math.max(1, Math.round(d.height)) });
+  const full = d.width >= disp.bounds.width - 2 && d.height >= disp.bounds.height - 2;
+  const area = full ? disp.bounds : disp.workArea;
+  const W = TOOLBAR_W, gap = 8;
+  const height = Math.min(wantH, area.height - 16);
+  const right = area.x + area.width, bottom = area.y + area.height;
+  const imgH = Math.max(0, d.height - (full ? 0 : 32));
+  // Téléphone tourné en paysage : l'image est plus large que haute.
+  // Rotation faite sur le téléphone lui-même : une fenêtre normale plus large que haute est en paysage.
+  const wide = landscape || (!full && d.width < area.width - 40 && d.width > d.height * 1.2);
+  const imgW = Math.round(imgH * (wide ? 1 / ratio : ratio));
+  let x;
+  if (d.width - imgW >= 2 * (W + gap * 2)) x = d.x + (d.width + imgW) / 2 + gap; // bandes noires : à côté de l'image
+  else if (d.x + d.width + W <= right) x = d.x + d.width; // dehors à droite
+  else if (d.x - W >= area.x) x = d.x - W; // dehors à gauche
+  else x = Math.min(d.x + d.width, right) - W - gap; // dedans, contre le bord droit
+  x = Math.max(area.x, Math.min(Math.round(x), right - W));
+  let y = Math.max(area.y + 8, Math.round(d.y + (full ? 8 : 40)));
+  y = Math.min(y, bottom - height);
+  return { x, y, height };
+}
+
+function attachToolbar(serial, t) {
+  const h = t.getNativeWindowHandle();
+  const hwnd = h.length >= 8 ? h.readBigUInt64LE(0).toString() : h.readUInt32LE(0).toString();
+  const f = followWindow(mirror.pid(serial), hwnd);
+  followers.set(serial, f);
+  f.on('rect', r => {
+    if (t.isDestroyed()) return;
+    if (r.minimized || r.width <= 0) { t.hide(); return; }
+    const d = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r;
+    const isApp = String(serial).includes('#');
+    const p = toolbarPlace(d, mirrorRatio.get(String(serial).split('#')[0]) || 0.46, !isApp && mirrorLandscape.get(serial) === true, toolbarHeights.get(t) || TOOLBAR_H_MAX);
+    t.setBounds({ x: p.x, y: p.y, width: t.getBounds().width, height: p.height });
+    // Au-dessus même d'une fenêtre scrcpy en plein écran.
+    if (r.foreground) t.setAlwaysOnTop(true, 'screen-saver'); else t.setAlwaysOnTop(false);
+    if (!t.isVisible()) t.showInactive();
+    if (r.foreground) t.moveTop();
+  });
+  f.on('log', m => console.error('[barre]', m.trim()));
+}
+
+function closeToolbar(serial) {
+  const f = followers.get(serial);
+  followers.delete(serial);
+  if (f) f.stop();
+  const t = toolbars.get(serial);
+  toolbars.delete(serial);
+  if (t && !t.isDestroyed()) t.close();
+}
+
+mirror.on('stopped', e => closeToolbar(e.key || e.serial));
+
+// La bulle d'aide s'affiche à droite de la barre : on élargit la fenêtre le temps du survol.
+ipcMain.on('toolbar:hint', (e, on) => {
+  const t = BrowserWindow.fromWebContents(e.sender);
+  if (!t || t.isDestroyed() || ![...toolbars.values()].includes(t)) return;
+  const b = t.getBounds();
+  const width = on ? TOOLBAR_W + HINT_W : TOOLBAR_W;
+  if (b.width !== width) t.setBounds({ x: b.x, y: b.y, width, height: b.height });
+});
+
+ipcMain.on('toolbar:size', (e, width, height) => {
+  const t = BrowserWindow.fromWebContents(e.sender);
+  if (!t || t.isDestroyed() || ![...toolbars.values()].includes(t)) return;
+  if (!(width >= 48 && width <= 200 && height >= 200 && height <= 2000)) return;
+  TOOLBAR_W = Math.round(width);
+  // Hauteur propre à chaque barre : celle d'une app seule a moins de boutons.
+  toolbarHeights.set(t, Math.round(height));
+  for (const b of toolbars.values()) {
+    if (b.isDestroyed()) continue;
+    const r = b.getBounds();
+    b.setBounds({ x: r.x, y: r.y, width: TOOLBAR_W, height: Math.min(toolbarHeights.get(b) || TOOLBAR_H_MAX, toolbarHeight()) });
+  }
+});
+
+handle('mirror:start', async (serial, opts, title) => {
   const o = { ...opts };
   if (o.record) {
     const dir = app.getPath('videos');
     o.recordPath = path.join(dir, `Mobil-${stamp()}.mp4`);
   }
-  return mirror.start(serial, o, title);
+  const layout = await mirrorLayout(serial, Number(o.maxSize) || 0);
+  Object.assign(o, { windowX: layout.windowX, windowY: layout.windowY, windowHeight: layout.windowHeight });
+  const started = mirror.start(serial, o, title);
+  if (started) openToolbar(serial, layout.toolbarX, layout.toolbarY);
+  return started;
 });
+
+// Boutons de la barre : mêmes actions que les raccourcis de la fenêtre principale.
+// Chaque fenêtre a sa barre : « key » vaut le numéro du téléphone (écran complet) ou « numéro#paquet » (app seule,
+// sur son écran virtuel : les touches, le défilement et « Accueil » visent alors cet écran).
+const TOOLBAR_ACTIONS = new Set(['back', 'home', 'recents', 'voldown', 'volup', 'power', 'ring', 'stopRing', 'shot', 'rotate', 'scrollUp', 'scrollDown', 'close', 'write']);
+handle('toolbar:action', async (key, action) => {
+  if (!TOOLBAR_ACTIONS.has(action) || !mirror.running().includes(key)) throw new Error('Action impossible');
+  if (action === 'close') return mirror.stop(key);
+  if (action === 'write') return openWriter(key);
+  const [serial, appPkg] = String(key).split('#');
+  if (appPkg) {
+    const did = mirror.displayId(key);
+    if (!did) throw new Error("L'écran de l'app n'est pas encore prêt");
+    if (action === 'scrollUp') return adb.scroll(serial, 'up', did);
+    if (action === 'scrollDown') return adb.scroll(serial, 'down', did);
+    if (action === 'home') return adb.relaunchApp(serial, appPkg, did);
+    if (['back', 'voldown', 'volup', 'recents'].includes(action)) return adb.key(serial, action === 'recents' ? 'back' : action, did);
+    if (action === 'rotate' || action === 'shot' || action === 'power') throw new Error('Pas disponible dans la fenêtre d\'une app seule');
+  }
+  if (action === 'rotate') {
+    const r = await adb.rotate(serial);
+    mirrorLandscape.set(serial, r === 'paysage');
+    return r;
+  }
+  if (action === 'scrollUp') return adb.scroll(serial, 'up');
+  if (action === 'scrollDown') return adb.scroll(serial, 'down');
+  if (action === 'shot') {
+    const dir = path.join(app.getPath('pictures'), 'Mobil');
+    fs.mkdirSync(dir, { recursive: true });
+    const out = await adb.screenshot(serial, path.join(dir, `capture-${stamp()}.png`));
+    shell.showItemInFolder(out);
+    return out;
+  }
+  if (action === 'ring') {
+    const l = links.get(serial);
+    if (!l || !l.connected) throw new Error("Faire sonner demande l'app Mobil Compagnon reliée");
+    return l.request('phone.ring');
+  }
+  if (action === 'stopRing') {
+    const l = links.get(serial);
+    return l && l.connected ? l.request('phone.stopRing') : null;
+  }
+  return adb.key(serial, action);
+});
+// ---------- « ✍ Écrire » : une vraie zone de texte du PC, collée ensuite dans le champ actif du téléphone ----------
+const { typeText } = require('./src/typing');
+const writers = new Map(); // key -> BrowserWindow
+function openWriter(key) {
+  const old = writers.get(key);
+  if (old && !old.isDestroyed()) { old.show(); old.focus(); return true; }
+  const area = screen.getPrimaryDisplay().workArea;
+  const w = new BrowserWindow({
+    width: 720, height: 380, x: area.x + Math.round((area.width - 720) / 2), y: area.y + area.height - 420,
+    title: 'Écrire au téléphone', alwaysOnTop: true, minimizable: false, maximizable: false, fullscreenable: false,
+    backgroundColor: '#171a21', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'writer-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  w.loadFile(path.join(__dirname, 'renderer', 'writer.html'));
+  w.on('closed', () => { if (writers.get(key) === w) writers.delete(key); });
+  writers.set(key, w);
+  return true;
+}
+const writerKey = sender => { for (const [k, w] of writers) if (!w.isDestroyed() && w.webContents === sender) return k; return null; };
+ipcMain.handle('writer:send', async (e, text) => {
+  try {
+    const key = writerKey(e.sender);
+    if (!key || !mirror.running().includes(key)) throw new Error("La fenêtre du téléphone n'est plus ouverte");
+    const t = String(text).slice(0, 5000);
+    if (!t) throw new Error('Rien à envoyer');
+    const serial = key.split('#')[0];
+    // Les accents et emojis passent par le presse-papiers du téléphone (Mobil Compagnon), s'il le permet.
+    const setClipboard = v => getLink(serial).request('clipboard.set', { text: v });
+    const r = await typeText((args, o) => adb.run(args, o), serial, mirror.displayId(key), t, setClipboard);
+    return { ok: true, degraded: r.degraded };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('writer:key', async (e, name) => {
+  try {
+    const key = writerKey(e.sender);
+    if (!key || !mirror.running().includes(key)) throw new Error("La fenêtre du téléphone n'est plus ouverte");
+    const code = { enter: 'KEYCODE_ENTER', del: 'KEYCODE_DEL' }[name];
+    if (!code) throw new Error('Touche inconnue');
+    const did = mirror.displayId(key);
+    await adb.run(['shell', 'input', ...(did > 0 ? ['-d', String(did)] : []), 'keyevent', code], { serial: key.split('#')[0] });
+    return { ok: true };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+mirror.on('stopped', e => { const w = writers.get(e.key || e.serial); if (w && !w.isDestroyed()) w.close(); });
+
 handle('mirror:stop', serial => mirror.stop(serial));
-handle('mirror:running', () => mirror.running());
+handle('mirror:running', () => mirror.running().filter(k => !k.includes('#')));
+
+// ---------- applications : une seule app sur un écran virtuel, le téléphone reste libre ----------
+const appsCache = new Map(); // serial -> [{ label, pkg, system }]
+const appsLib = require('./src/apps');
+// Toutes les applications du tiroir (lanceur Android), avec leur vrai nom :
+// Mobil Compagnon (apps.labels) d'abord, puis scrcpy, sinon un nom tiré du paquet.
+async function listAllApps(serial) {
+  let pkgs = [];
+  try {
+    pkgs = appsLib.parseLauncherActivities(await adb.run(['shell', 'cmd', 'package', 'query-activities', '--brief',
+      '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER'], { serial, timeout: 30000 }));
+  } catch { /* repli sur scrcpy ci-dessous */ }
+  let scrcpyApps = [];
+  try { scrcpyApps = await mirror.listApps(serial); } catch { /* facultatif */ }
+  if (!pkgs.length) return scrcpyApps;
+  const labels = {};
+  for (const a of scrcpyApps) labels[a.pkg] = a.label;
+  try {
+    for (let i = 0; i < pkgs.length; i += 400) {
+      const got = await getLink(serial).request('apps.labels', { packages: pkgs.slice(i, i + 400) });
+      for (const [pkg, label] of Object.entries(got || {})) if (label) labels[pkg] = label;
+    }
+  } catch { /* compagnon absent ou ancien : noms scrcpy / paquet */ }
+  let userPkgs = null;
+  try {
+    const out = await adb.run(['shell', 'pm', 'list', 'packages', '-3'], { serial });
+    userPkgs = new Set(String(out).split(/\r?\n/).map(l => l.replace(/^package:/, '').trim()).filter(Boolean));
+  } catch { /* facultatif */ }
+  return appsLib.buildAppList(pkgs, labels, userPkgs);
+}
+
+handle('apps:list', async (serial, force) => {
+  if (force || !appsCache.has(serial)) appsCache.set(serial, await listAllApps(serial));
+  return appsCache.get(serial);
+});
+handle('apps:open', (serial, pkg, label) => {
+  const known = (appsCache.get(serial) || []).find(a => a.pkg === pkg);
+  if (!known) throw new Error('Application inconnue');
+  const opts = { app: pkg, maxSize: 1600, stayAwake: false };
+  const key = `${serial}#${pkg}`;
+  const started = mirror.start(serial, opts, String(label || known.label).slice(0, 80), key);
+  // La barre de boutons de cette fenêtre ; elle se colle à la fenêtre dès que scrcpy l'a ouverte.
+  if (started) { const a = screen.getPrimaryDisplay().workArea; openToolbar(key, a.x + a.width - TOOLBAR_W - 20, a.y + 40); }
+  return started;
+});
+handle('apps:close', (serial, pkg) => mirror.stop(`${serial}#${pkg}`));
+handle('apps:write', (serial, pkg) => {
+  const key = `${serial}#${pkg}`;
+  if (!mirror.running().includes(key)) throw new Error("L'app n'est pas ouverte");
+  return openWriter(key);
+});
+handle('mirror:write', serial => {
+  if (!mirror.running().includes(serial)) throw new Error("L'écran du téléphone n'est pas affiché");
+  return openWriter(serial);
+});
+handle('apps:running', serial => mirror.running()
+  .filter(k => k.startsWith(`${serial}#`)).map(k => k.slice(serial.length + 1)));
 
 handle('files:send', async (serial, paths) => {
   const results = [];
@@ -134,6 +746,150 @@ handle('files:pick', async () => {
   return r.canceled ? [] : r.filePaths;
 });
 handle('files:list', (serial, dir) => adb.listFiles(serial, dir));
+// ---------- photos : copie de plusieurs photos et glisser-déposer vers l'Explorateur ----------
+const { safeName, uniqueName } = require('./src/photos');
+const photoCacheRoot = path.join(app.getPath('temp'), 'mobil-photos');
+const photoCache = new Map(); // `${serial}:${id}` -> chemin local (fichier prêt)
+const photoFetching = new Map(); // même clé -> promesse en cours
+
+function cleanPhoto(p) {
+  const id = Number(p && p.id);
+  if (!Number.isSafeInteger(id) || id < 0) throw new Error('Photo inconnue');
+  const remote = String((p && p.path) || '');
+  return { id, path: /^\/(storage|sdcard)\//.test(remote) && !remote.includes('..') ? remote : '', name: safeName(p && p.name, `photo-${id}.jpg`) };
+}
+
+/** Met la photo dans le cache local (original par adb, sinon grande image de l'app compagnon). */
+async function fetchPhoto(serial, photo) {
+  const p = cleanPhoto(photo);
+  const key = `${serial}:${p.id}`;
+  const ready = photoCache.get(key);
+  if (ready && fs.existsSync(ready)) return ready;
+  if (photoFetching.has(key)) return photoFetching.get(key);
+  const job = (async () => {
+    const dir = path.join(photoCacheRoot, String(p.id));
+    fs.mkdirSync(dir, { recursive: true });
+    let out;
+    if (!/^(bt|net):/.test(serial) && p.path) {
+      out = await adb.pullFile(serial, p.path, dir);
+    } else {
+      const b64 = await getLink(serial).request('photos.thumb', { photoId: p.id, size: 1024 });
+      out = path.join(dir, p.name.replace(/\.[^.]*$/, '') + '.jpg');
+      fs.writeFileSync(out, Buffer.from(String(b64), 'base64'));
+    }
+    photoCache.set(key, out);
+    return out;
+  })();
+  photoFetching.set(key, job);
+  try { return await job; } finally { photoFetching.delete(key); }
+}
+
+handle('photos:fetch', (serial, photo) => fetchPhoto(serial, photo).then(() => true));
+
+handle('photos:copy', async (serial, photos) => {
+  const list = (Array.isArray(photos) ? photos : []).slice(0, 500);
+  if (!list.length) throw new Error('Aucune photo choisie');
+  const def = path.join(app.getPath('pictures'), 'Mobil');
+  fs.mkdirSync(def, { recursive: true });
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Où copier les photos ?', defaultPath: def, buttonLabel: 'Copier ici',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const folder = r.filePaths[0];
+  let done = 0;
+  const failed = [];
+  for (const photo of list) {
+    try {
+      const src = await fetchPhoto(serial, photo);
+      const name = uniqueName(path.basename(src), n => fs.existsSync(path.join(folder, n)));
+      fs.copyFileSync(src, path.join(folder, name), fs.constants.COPYFILE_EXCL);
+      done++;
+    } catch (err) { failed.push(err.message); }
+    send('photos:progress', { done, total: list.length });
+  }
+  shell.openPath(folder);
+  return { folder, done, failed: failed.length };
+});
+
+// Supprimer : les photos vont dans le dossier Mobil/Corbeille du téléphone (rien n'est effacé). adb seulement.
+handle('photos:trash', async (serial, photos) => {
+  if (/^(bt|net):/.test(serial)) throw new Error('Supprimer des photos demande le câble ou le Wi‑Fi adb');
+  const list = (Array.isArray(photos) ? photos : []).slice(0, 500);
+  if (!list.length) throw new Error('Aucune photo choisie');
+  const moved = [];
+  const failed = [];
+  for (const p of list) {
+    try {
+      await adb.trashPhoto(serial, cleanPhoto(p).path);
+      moved.push(Number(p.id));
+      photoCache.delete(`${serial}:${Number(p.id)}`);
+    } catch (err) { failed.push(err.message); }
+    send('photos:progress', { done: moved.length + failed.length, total: list.length, trash: true });
+  }
+  return { moved, failed, folder: adb.TRASH_DIR.replace(/^\/sdcard\//, '') };
+});
+
+// ---------- corbeille : photos (dossier Mobil/Corbeille du téléphone) et contacts (copies gardées par Mobil) ----------
+const adbOnly = serial => { if (/^(bt|net):/.test(serial)) throw new Error('La corbeille des photos demande le câble ou le Wi‑Fi adb'); };
+const nameList = names => (Array.isArray(names) ? names : []).slice(0, 500).map(String);
+handle('trash:photos', serial => { adbOnly(serial); return adb.listTrash(serial); });
+handle('trash:thumb', async (serial, name) => {
+  adbOnly(serial);
+  const dir = path.join(photoCacheRoot, 'corbeille');
+  fs.mkdirSync(dir, { recursive: true });
+  const local = await adb.pullTrash(serial, name, dir);
+  try {
+    const img = await nativeImage.createThumbnailFromPath(local, { width: 256, height: 256 });
+    return img.isEmpty() ? null : img.toDataURL();
+  } catch { return null; }
+});
+handle('trash:restorePhotos', async (serial, names) => {
+  adbOnly(serial);
+  const done = [], failed = [];
+  for (const n of nameList(names)) {
+    try { await adb.restoreTrash(serial, n); done.push(n); } catch (err) { failed.push(err.message); }
+  }
+  return { done, failed };
+});
+handle('trash:purgePhotos', async (serial, names) => {
+  adbOnly(serial);
+  const done = [], failed = [];
+  for (const n of nameList(names)) {
+    try { await adb.purgeTrash(serial, n); done.push(n); } catch (err) { failed.push(err.message); }
+  }
+  return { done, failed };
+});
+handle('trash:contacts', () => store.contactTrash());
+handle('trash:restoreContacts', async (serial, keys) => {
+  const want = new Set(nameList(keys));
+  const done = [], failed = [];
+  for (const e of store.contactTrash().filter(x => want.has(x.key))) {
+    try {
+      await getLink(serial).request('contacts.add', { name: cleanName(e.name), numbers: cleanNumbers(e.numbers) });
+      done.push(e.key);
+    } catch (err) { failed.push(err.message); }
+  }
+  store.removeContactTrash(done);
+  return { done, failed };
+});
+handle('trash:purgeContacts', (serial, keys) => { store.removeContactTrash(nameList(keys)); return true; });
+
+// Glisser vers l'Explorateur : seules les photos déjà copiées dans le cache peuvent partir.
+ipcMain.on('photos:startDrag', (e, serial, ids) => {
+  const files = (Array.isArray(ids) ? ids : []).slice(0, 500)
+    .map(id => photoCache.get(`${serial}:${Number(id)}`)).filter(f => f && fs.existsSync(f));
+  if (!files.length) return;
+  let icon = nativeImage.createFromPath(files[0]);
+  icon = icon.isEmpty() ? nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
+    : icon.resize({ width: 72 });
+  e.sender.startDrag({ files, file: files[0], icon });
+});
+
+app.on('will-quit', () => {
+  try { fs.rmSync(photoCacheRoot, { recursive: true, force: true }); } catch { /* fichier encore ouvert */ }
+});
+
 handle('files:pull', async (serial, remote) => {
   const dest = await adb.pullFile(serial, remote, app.getPath('downloads'));
   shell.showItemInFolder(dest);
@@ -152,11 +908,168 @@ function stamp() {
   return new Date().toISOString().replace(/[:T]/g, '-').replace(/\..+/, '');
 }
 
+// ---------- raccourcis du bureau : « --mobil-app=<paquet> » ouvre directement une app du téléphone ----------
+const PKG_RE = /^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$/;
+const appArg = argv => {
+  const a = (argv || []).find(x => typeof x === 'string' && x.startsWith('--mobil-app='));
+  const pkg = a ? a.slice('--mobil-app='.length) : '';
+  return PKG_RE.test(pkg) ? pkg : null;
+};
+
+/** Ouvre l'app demandée par un raccourci dès qu'un téléphone relié par adb la propose (jusqu'à 1 minute d'attente). */
+async function openAppFromShortcut(pkg) {
+  for (let i = 0; i < 30; i++) {
+    try {
+      const devices = (await adb.listDevices()).filter(d => d.state === 'device');
+      for (const d of devices) {
+        if (!appsCache.has(d.serial)) appsCache.set(d.serial, await mirror.listApps(d.serial));
+        const known = appsCache.get(d.serial).find(a => a.pkg === pkg);
+        if (!known) continue;
+        const key = `${d.serial}#${pkg}`;
+        if (!mirror.running().includes(key) && mirror.start(d.serial, { app: pkg, maxSize: 1600 }, known.label, key)) {
+          const a = screen.getPrimaryDisplay().workArea;
+          openToolbar(key, a.x + a.width - TOOLBAR_W - 20, a.y + 40);
+        }
+        return;
+      }
+    } catch { /* téléphone pas encore prêt */ }
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  if (win && !win.isDestroyed()) send('app:toast', { text: "L'application du raccourci n'a pas été trouvée sur le téléphone", err: true });
+}
+
+/** Icône Windows (.ico) à partir d'un PNG : un .ico peut contenir directement une image PNG. */
+function pngToIco(png) {
+  const head = Buffer.alloc(22);
+  head.writeUInt16LE(0, 0); head.writeUInt16LE(1, 2); head.writeUInt16LE(1, 4);
+  head.writeUInt8(0, 6); head.writeUInt8(0, 7); head.writeUInt8(0, 8); head.writeUInt8(0, 9);
+  head.writeUInt16LE(1, 10); head.writeUInt16LE(32, 12);
+  head.writeUInt32LE(png.length, 14); head.writeUInt32LE(22, 18);
+  return Buffer.concat([head, png]);
+}
+
+handle('apps:shortcut', (serial, pkg, label, iconPng) => {
+  const known = (appsCache.get(serial) || []).find(a => a.pkg === pkg);
+  if (!known || !PKG_RE.test(pkg)) throw new Error('Application inconnue');
+  const name = safeName(`${String(label || known.label).slice(0, 60)} (téléphone)`, 'Application (téléphone)').replace(/\.(lnk|command)$/i, '');
+  if (process.platform === 'darwin') return macShortcut(name, pkg, known.label);
+  if (process.platform !== 'win32') throw new Error('Raccourcis disponibles sous Windows et macOS seulement');
+  const lnk = path.join(app.getPath('desktop'), `${name}.lnk`);
+  let icon = process.execPath;
+  if (typeof iconPng === 'string' && /^[A-Za-z0-9+/=]+$/.test(iconPng) && iconPng.length < 400000) {
+    const dir = path.join(app.getPath('userData'), 'icones');
+    fs.mkdirSync(dir, { recursive: true });
+    icon = path.join(dir, `${pkg}.ico`);
+    fs.writeFileSync(icon, pngToIco(Buffer.from(iconPng, 'base64')));
+  }
+  const args = app.isPackaged ? `--mobil-app=${pkg}` : `"${app.getAppPath()}" --mobil-app=${pkg}`;
+  const ok = shell.writeShortcutLink(lnk, 'create', {
+    target: process.execPath, args, icon, iconIndex: 0,
+    description: `Ouvre ${known.label} du téléphone avec Mobil`, cwd: app.isPackaged ? path.dirname(process.execPath) : app.getAppPath(),
+  });
+  if (!ok) throw new Error('Impossible de créer le raccourci');
+  return lnk;
+});
+
+/** Raccourcis de Mobil sur le bureau : { paquet: [chemins .lnk] } (seulement ceux qui lancent Mobil). */
+// macOS : un petit fichier « .command » sur le Bureau, qui relance Mobil avec l'app demandée.
+const MAC_MARK = '# mobil-app=';
+function macLaunchLine(pkg) {
+  const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  if (app.isPackaged) {
+    const bundle = path.resolve(process.execPath, '../../..'); // …/Mobil.app/Contents/MacOS/Mobil -> …/Mobil.app
+    return `open -n -a ${q(bundle)} --args --mobil-app=${pkg}`;
+  }
+  return `${q(process.execPath)} ${q(app.getAppPath())} --mobil-app=${pkg} >/dev/null 2>&1 &`;
+}
+function macShortcut(name, pkg, label) {
+  const file = path.join(app.getPath('desktop'), `${name}.command`);
+  const body = `#!/bin/sh\n${MAC_MARK}${pkg}\n# Ouvre ${String(label).replace(/[\r\n]/g, ' ')} du téléphone avec Mobil.\n${macLaunchLine(pkg)}\n` +
+    `osascript -e 'tell application "Terminal" to close (every window whose name contains ".command")' >/dev/null 2>&1 &\n`;
+  fs.writeFileSync(file, body, { mode: 0o755 });
+  return file;
+}
+function macShortcuts() {
+  const out = {};
+  const dir = app.getPath('desktop');
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => /\.command$/i.test(f)); } catch { return out; }
+  for (const f of files) {
+    const p = path.join(dir, f);
+    try {
+      const m = new RegExp(`^${MAC_MARK}([\\w.]+)$`, 'm').exec(fs.readFileSync(p, 'utf8').slice(0, 2000));
+      if (m && PKG_RE.test(m[1])) (out[m[1]] = out[m[1]] || []).push(p);
+    } catch { /* illisible */ }
+  }
+  return out;
+}
+
+function desktopShortcuts() {
+  const out = {};
+  if (process.platform === 'darwin') return macShortcuts();
+  if (process.platform !== 'win32') return out;
+  const dir = app.getPath('desktop');
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => /\.lnk$/i.test(f)); } catch { return out; }
+  for (const f of files) {
+    const p = path.join(dir, f);
+    try {
+      const l = shell.readShortcutLink(p);
+      const m = /--mobil-app=([\w.]+)/.exec(l.args || '');
+      if (!m || path.resolve(l.target) !== path.resolve(process.execPath) || !PKG_RE.test(m[1])) continue;
+      (out[m[1]] = out[m[1]] || []).push(p);
+    } catch { /* pas un raccourci lisible */ }
+  }
+  return out;
+}
+handle('apps:shortcuts', () => Object.keys(desktopShortcuts()));
+handle('apps:removeShortcut', pkgs => {
+  const all = desktopShortcuts();
+  let n = 0;
+  for (const pkg of (Array.isArray(pkgs) ? pkgs : []).slice(0, 100)) {
+    for (const f of all[pkg] || []) { try { fs.unlinkSync(f); n++; } catch { /* déjà supprimé */ } }
+  }
+  return n;
+});
+
+// Désinstaller du téléphone : apps installées par l'utilisateur seulement, une à la fois, résultat par app.
+handle('apps:uninstall', async (serial, pkgs) => {
+  if (/^(bt|net):/.test(serial)) throw new Error('Désinstaller demande le câble ou le Wi‑Fi adb');
+  const results = [];
+  for (const pkg of (Array.isArray(pkgs) ? pkgs : []).slice(0, 20)) {
+    const label = ((appsCache.get(serial) || []).find(a => a.pkg === pkg) || {}).label || pkg;
+    try { await adb.uninstallApp(serial, pkg); results.push({ pkg, label, ok: true }); }
+    catch (err) { results.push({ pkg, label, ok: false, error: err.message }); }
+  }
+  appsCache.delete(serial);
+  return results;
+});
+
+// Une seule fenêtre Mobil : un raccourci lancé pendant que Mobil tourne lui transmet sa demande.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv) => {
+    const pkg = appArg(argv);
+    if (pkg) openAppFromShortcut(pkg);
+    else if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  });
+}
+
 // Nom affiché dans les notifications Windows.
 if (process.platform === 'win32') app.setAppUserModelId('app.mobil.desktop');
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  // Expose tous les boutons à la commande vocale de Windows (Accès vocal) et aux lecteurs d'écran.
+  app.setAccessibilitySupportEnabled(true);
+  createWindow();
+  setTimeout(autoConnect, 1500);
+  setInterval(autoConnect, 12000);
+  const pkg = appArg(process.argv);
+  if (pkg) openAppFromShortcut(pkg);
+});
 app.on('window-all-closed', () => {
   mirror.stopAll();
+  for (const s of [...toolbars.keys()]) closeToolbar(s);
   for (const l of links.values()) l.close();
   app.quit();
 });

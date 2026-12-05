@@ -30,11 +30,13 @@ test('requêtes, erreurs et événements', async () => {
   link.port = srv.address().port;
   await link.openSocket();
 
-  // Un paramètre nommé « id » ne doit pas écraser l'identifiant de la requête.
-  const r = await link.request('echo', { id: 999, photoId: 5 });
+  // « id » et « cmd » sont réservés : un paramètre de ce nom est refusé au lieu d'être écrasé en silence.
+  await assert.rejects(link.request('echo', { id: 999 }), /réservé/);
+  await assert.rejects(link.request('echo', { cmd: 'x' }), /réservé/);
+  const r = await link.request('echo', { contactId: 999, photoId: 5 });
   assert.equal(r.cmd, 'echo');
   assert.equal(r.photoId, 5);
-  assert.notEqual(r.id, 999);
+  assert.equal(r.contactId, 999);
 
   await assert.rejects(link.request('fail'), /non/);
 
