@@ -86,3 +86,17 @@ test('pont : contacts du profil Ma Voix quand le téléphone n\'en donne pas', a
   assert.deepEqual((await call(b.port, 'GET', '/contacts', h)).body.data, [{ name: 'Papa', numbers: ['0611111111'] }]);
   b.close();
 });
+
+test('pont : Ma Voix envoie son code de liaison (POST /lien)', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pont-')), 'pont.json');
+  const codes = [];
+  const b = await startBridge({ file, phone: () => null, onLien: async c => { codes.push(c); return { profileName: 'Léa' }; }, port: 0 });
+  const h = { 'X-MaVoix-Jeton': JSON.parse(fs.readFileSync(file, 'utf8')).jeton, 'Content-Type': 'application/json' };
+  assert.equal((await call(b.port, 'POST', '/lien', {}, { code: 'ABCDE-23456' })).code, 401);
+  assert.equal((await call(b.port, 'POST', '/lien', h, { code: 'pas un code' })).code, 400);
+  const r = await call(b.port, 'POST', '/lien', h, { code: 'abcde-23456' });
+  assert.equal(r.code, 200);
+  assert.deepEqual(r.body.data, { profileName: 'Léa' });
+  assert.deepEqual(codes, ['ABCDE23456']);
+  b.close();
+});

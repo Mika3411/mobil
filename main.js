@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage, Notification, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage, Notification, safeStorage, clipboard } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -11,7 +11,7 @@ const { QrPairing } = require('./src/qrpair');
 const { LanLink, discover } = require('./src/lan');
 const { Store } = require('./src/store');
 const { startBridge } = require('./src/pont');
-const { Lien } = require('./src/lien');
+const { Lien, readKeyboardLink, findCode } = require('./src/lien');
 const QRCode = require('qrcode');
 
 const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
@@ -1201,21 +1201,40 @@ function startLien() {
     },
   });
   lien.on('change', () => {
+    if (lien.status().linked) fs.rm(leftMarker(), { force: true }, () => {});
     send('lien:state', lien.status());
     for (const w of writers.values()) if (!w.isDestroyed()) w.webContents.send('lien:abbr', lienAbbr());
   });
   const tick = () => lien.sync().catch(() => {});
-  setTimeout(tick, 3000);
+  // Pas encore relié, mais Ma Voix Clavier l'est sur ce PC : on reprend son lien, sans code à taper.
+  // (Sauf si la personne a choisi « Délier » : on ne la relie pas contre son gré.)
+  if (!lien.status().linked && keyboardLink() && !fs.existsSync(leftMarker())) setTimeout(() => adoptKeyboard().catch(() => {}), 2000);
+  else setTimeout(tick, 3000);
   setInterval(tick, 60000);
 }
 // Dictionnaire envoyé aux zones de texte : rien tant que Ma Voix Mobile n'est pas relié.
 const lienAbbr = () => (lien && lien.status().linked ? lien.abbreviations() : null);
-handle('lien:status', () => lien.status());
+const leftMarker = () => path.join(app.getPath('userData'), 'lien-mavoix.delie');
+const keyboardLinkFile = () => path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'MaVoix', 'ClavierVisuel', 'lien.json');
+const keyboardLink = () => readKeyboardLink(keyboardLinkFile());
+function adoptKeyboard() {
+  const k = keyboardLink();
+  if (!k) throw new Error("Ma Voix Clavier n'est pas relié sur ce PC.");
+  return lien.adopt(k, 'Ma Voix Clavier');
+}
+handle('lien:status', () => ({ ...lien.status(), keyboard: keyboardLink() ? keyboardLink().profileName : null }));
+handle('lien:fromKeyboard', () => adoptKeyboard());
+// Un code copié (dans Ma Voix : « Copier le code ») se colle tout seul.
+handle('lien:clipboardCode', () => findCode(clipboard.readText()));
 handle('lien:join', async code => {
   try { return await lien.join(String(code || '')); }
   catch (err) { throw new Error(err.code ? err.message : 'Liaison impossible. Vérifie Internet et réessaie.'); }
 });
-handle('lien:leave', () => { lien.leave(); return lien.status(); });
+handle('lien:leave', () => {
+  lien.leave();
+  try { fs.writeFileSync(leftMarker(), new Date().toISOString()); } catch { /* sans importance */ }
+  return lien.status();
+});
 handle('lien:sync', async () => { await lien.sync().catch(() => {}); return lien.status(); });
 handle('lien:contacts', () => lien.contacts());
 handle('lien:abbr', () => lienAbbr());
@@ -1247,6 +1266,11 @@ async function startMaVoixBridge() {
     bridge = await startBridge({
       file: bridgeFile(), phone: bridgePhone, askWeb: askWebPermission,
       extraContacts: () => (lien ? lien.contacts().map(c => ({ name: c.name, numbers: c.numbers })) : []),
+      onLien: async code => {
+        const st = await lien.join(code);
+        send('app:toast', { text: `✓ Relié à Ma Voix (${st.profileName})` });
+        return { profileName: st.profileName };
+      },
       webTokens: { get: o => store.webToken(o), set: (o, t) => store.setWebToken(o, t) },
       onUse: e => send('app:toast', { text: e.kind === 'sms' ? `✓ SMS envoyé à ${e.to} (demandé par Ma Voix)` : `📞 Appel vers ${e.to} (demandé par Ma Voix)` }),
     });

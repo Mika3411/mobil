@@ -143,3 +143,34 @@ test('appareil retiré du groupe dans Ma Voix : délié proprement', async () =>
   await assert.rejects(lien.sync(), /plus relié/);
   assert.strictEqual(lien.status().linked, false);
 });
+
+test('reprend le lien de Ma Voix Clavier (fichier jamais modifié) et trouve un code copié', async () => {
+  const { readKeyboardLink, findCode } = require('../src/lien');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lien-'));
+  const kb = path.join(dir, 'lien.json');
+  const identite = { id: '0123456789abcdef0123456789abcdef', token: 'ab'.repeat(32), key: KEY.toString('base64'), profileId: 'P1', profileName: 'Profil principal' };
+  const raw = '﻿' + JSON.stringify({ identite, rev: 4, hash: 'x' }); // comme le clavier (C#)
+  fs.writeFileSync(kb, raw);
+  assert.deepStrictEqual(readKeyboardLink(kb), identite);
+  assert.strictEqual(readKeyboardLink(path.join(dir, 'absent.json')), null);
+  fs.writeFileSync(path.join(dir, 'bad.json'), JSON.stringify({ identite: { id: 'x' } }));
+  assert.strictEqual(readKeyboardLink(path.join(dir, 'bad.json')), null);
+
+  const items = { profil: { rev: 1, data: envelope({ emergencyContacts: [{ name: 'Papa', phone: '0611111111' }] }) } };
+  const srv = fakeServer(KEY, items);
+  const lien = new Lien({ file: path.join(dir, 'm.json'), protect: fakeProtect, request: srv.request });
+  const st = await lien.adopt(readKeyboardLink(kb));
+  assert.strictEqual(st.linked, true);
+  assert.strictEqual(st.profileName, 'Profil principal');
+  assert.strictEqual(lien.contacts()[0].name, 'Papa');
+  assert.ok(!srv.calls.includes('join') && !srv.calls.includes('put'));
+  assert.strictEqual(fs.readFileSync(kb, 'utf8'), raw);
+  await assert.rejects(lien.adopt({ id: 'x' }), /illisible/);
+
+  assert.strictEqual(findCode('ABCDE-23456'), 'ABCDE23456');
+  assert.strictEqual(findCode('Code : abcde 23456 (10 min)'), 'ABCDE23456');
+  assert.strictEqual(findCode('ABCDE23456'), 'ABCDE23456');
+  assert.strictEqual(findCode('Bonjour tout le monde'), null);
+  assert.strictEqual(findCode('ABCDE-2345O'), null);
+  assert.strictEqual(findCode('XABCDE234567'), null);
+});

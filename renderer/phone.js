@@ -1212,7 +1212,8 @@ const maVoix = { status: null, contacts: [], abbr: null };
 MobilAbreviations.attach($('#sms-body'), () => maVoix.abbr);
 
 async function refreshMaVoix(sync = false) {
-  const r = sync ? await api.lienSync() : await api.lienStatus();
+  if (sync) await api.lienSync();
+  const r = await api.lienStatus();
   if (r.ok) renderMaVoix(r.data);
 }
 
@@ -1230,16 +1231,35 @@ async function renderMaVoix(st) {
     ? `✓ Relié au profil « ${st.profileName} » : ${st.contacts} contact${st.contacts > 1 ? 's' : ''}, ${st.abbreviations} abréviation${st.abbreviations > 1 ? 's' : ''} personnelle${st.abbreviations > 1 ? 's' : ''}.`
     : "Ma Voix Mobile n'est pas relié à Ma Voix.";
   $('#lien-msg').textContent = st.message || '';
+  if ('keyboard' in st) {
+    $('#lien-keyboard').hidden = !st.keyboard;
+    if (st.keyboard) $('#lien-keyboard').textContent = `🔗 Reprendre le lien de Ma Voix Clavier (profil « ${st.keyboard} »)`;
+  }
   if (!was || was.contacts !== st.contacts || was.linked !== st.linked) {
     if (activeTab === 'contacts') renderBook();
     if ($('#contacts-dialog').open) renderContacts();
   }
 }
 
-$('#lien-start').addEventListener('click', () => {
+$('#lien-keyboard').addEventListener('click', async () => {
+  $('#lien-keyboard').disabled = true;
+  $('#lien-msg').textContent = 'Connexion à Ma Voix…';
+  const r = await api.lienFromKeyboard();
+  $('#lien-keyboard').disabled = false;
+  if (!r.ok) { $('#lien-msg').textContent = r.error; return; }
+  toast(`✓ Relié à Ma Voix (${r.data.profileName})`);
+  refreshMaVoix();
+});
+$('#lien-start').addEventListener('click', async () => {
   $('#lien-form').hidden = false;
   $('#lien-start').hidden = true;
   $('#lien-code').focus();
+  // Code copié dans Ma Voix : rempli et relié sans autre geste.
+  const c = await api.lienClipboardCode();
+  if (c.ok && c.data && !$('#lien-code').value) {
+    $('#lien-code').value = `${c.data.slice(0, 5)}-${c.data.slice(5)}`;
+    $('#lien-form').requestSubmit();
+  }
 });
 $('#lien-code').addEventListener('input', e => {
   const clean = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 10);

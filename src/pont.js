@@ -55,9 +55,10 @@ function sameToken(a, b) {
  * @param {(origin: string) => Promise<boolean>} [o.askWeb]  demande à la personne d'autoriser Ma Voix (web)
  * @param {{ get(origin: string): string|null, set(origin: string, token: string): void }} [o.webTokens]
  * @param {() => {name: string, numbers: string[]}[]} [o.extraContacts]  contacts du profil Ma Voix, quand le téléphone n'en donne pas
+ * @param {(code: string) => Promise<object>} [o.onLien]  relie Ma Voix Mobile au code « Relier mes appareils » envoyé par Ma Voix
  * @param {number} [o.port]  port voulu (0 = au hasard)
  */
-function startBridge({ file, phone, extraContacts = () => [], onUse = () => {}, askWeb = async () => false, webTokens = { get: () => null, set() {} }, port = PORT, origins = MA_VOIX_ORIGINS }) {
+function startBridge({ file, phone, extraContacts = () => [], onLien = null, onUse = () => {}, askWeb = async () => false, webTokens = { get: () => null, set() {} }, port = PORT, origins = MA_VOIX_ORIGINS }) {
   const token = crypto.randomBytes(24).toString('hex');
   let asking = null;
 
@@ -93,6 +94,15 @@ function startBridge({ file, phone, extraContacts = () => [], onUse = () => {}, 
 
       if (req.method === 'GET' && url === '/etat') {
         return json(res, 200, { ok: true, data: { relie: !!link, telephone: link && link.info ? link.info.model || link.info.name || null : null } });
+      }
+      // Ma Voix (page autorisée ou appli locale avec le jeton) envoie son code « Relier mes appareils ».
+      if (req.method === 'POST' && url === '/lien') {
+        if (!onLien) return json(res, 404, { ok: false, error: 'Inconnu' });
+        const b = await readBody(req);
+        const code = String(b.code || '').toUpperCase().replace(/[\s-]/g, '');
+        if (!/^[2-9A-HJ-NP-Z]{10}$/.test(code)) return json(res, 400, { ok: false, error: 'Code invalide' });
+        try { return json(res, 200, { ok: true, data: await onLien(code) }); }
+        catch (err) { return json(res, 400, { ok: false, error: err.message }); }
       }
       if (req.method === 'GET' && url === '/contacts') {
         let contacts = [];

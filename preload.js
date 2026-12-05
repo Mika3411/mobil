@@ -65,6 +65,8 @@ contextBridge.exposeInMainWorld('mobil', {
   lienStatus: () => call('lien:status'),
   lienJoin: code => call('lien:join', code),
   lienLeave: () => call('lien:leave'),
+  lienFromKeyboard: () => call('lien:fromKeyboard'),
+  lienClipboardCode: () => call('lien:clipboardCode'),
   lienSync: () => call('lien:sync'),
   lienContacts: () => call('lien:contacts'),
   lienAbbr: () => call('lien:abbr'),

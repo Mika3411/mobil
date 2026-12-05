@@ -95,6 +95,22 @@ function parseAbbreviations(value) {
   return out;
 }
 
+/** Lien de Ma Voix Clavier sur ce PC (%LOCALAPPDATA%\MaVoix\ClavierVisuel\lien.json), ou null. */
+function readKeyboardLink(file) {
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    const i = j && j.identite;
+    if (!i || !/^[a-f0-9]{32}$/.test(i.id) || !/^[a-f0-9]{64}$/.test(i.token) || Buffer.from(String(i.key || ''), 'base64').length !== 32) return null;
+    return { id: i.id, token: i.token, key: i.key, profileId: String(i.profileId || ''), profileName: String(i.profileName || 'Mon profil') };
+  } catch { return null; }
+}
+
+/** Un code « Relier mes appareils » dans un texte (presse-papiers), ou null. */
+function findCode(text) {
+  const m = /(?:^|[^0-9A-Za-z])([2-9A-HJ-NP-Za-hj-np-z]{5})[\s-]?([2-9A-HJ-NP-Za-hj-np-z]{5})(?![0-9A-Za-z])/.exec(String(text || '').slice(0, 200));
+  return m ? (m[1] + m[2]).toUpperCase() : null;
+}
+
 class LienError extends Error {
   constructor(message, code = '') { super(message); this.code = code; }
 }
@@ -201,6 +217,24 @@ class Lien extends EventEmitter {
     return this.status();
   }
 
+  /**
+   * Reprend un lien déjà fait sur ce PC (Ma Voix Clavier) : même groupe, même jeton, même clé.
+   * Aucun code à taper ; le fichier du clavier n'est jamais modifié.
+   */
+  async adopt(identity, source = 'Ma Voix Clavier') {
+    const i = identity || {};
+    if (!/^[a-f0-9]{32}$/.test(i.id) || !/^[a-f0-9]{64}$/.test(i.token) || Buffer.from(String(i.key || ''), 'base64').length !== 32) {
+      throw new LienError(`Le lien de ${source} est illisible.`, 'invalid');
+    }
+    this.state = { id: i.id, profileId: String(i.profileId || ''), profileName: String(i.profileName || 'Mon profil'), items: {}, lastSync: 0 };
+    this.secret = { token: i.token, key: i.key, contacts: [], abbr: parseAbbreviations(null) };
+    this.message = `Relié au profil « ${this.state.profileName} » (repris de ${source}).`;
+    this.save();
+    this.emit('change');
+    await this.sync().catch(() => {});
+    return this.status();
+  }
+
   /** Oublie la liaison sur ce PC seulement (Ma Voix et les autres appareils ne changent pas). */
   leave() {
     this.state = null; this.secret = null;
@@ -254,4 +288,4 @@ class Lien extends EventEmitter {
   }
 }
 
-module.exports = { Lien, LienError, deriveFromCode, seal, open, normalizeCode, isCode, parseProfile, parseAbbreviations, ENDPOINT };
+module.exports = { Lien, LienError, readKeyboardLink, findCode, deriveFromCode, seal, open, normalizeCode, isCode, parseProfile, parseAbbreviations, ENDPOINT };
