@@ -56,9 +56,10 @@ function sameToken(a, b) {
  * @param {{ get(origin: string): string|null, set(origin: string, token: string): void }} [o.webTokens]
  * @param {() => {name: string, numbers: string[]}[]} [o.extraContacts]  contacts du profil Ma Voix, quand le téléphone n'en donne pas
  * @param {(code: string) => Promise<object>} [o.onLien]  relie Ma Voix Mobile au code « Relier mes appareils » envoyé par Ma Voix
+ * @param {() => {linked: boolean, id?: string, left?: boolean}|null} [o.lienState]  liaison actuelle à Ma Voix (pour /etat)
  * @param {number} [o.port]  port voulu (0 = au hasard)
  */
-function startBridge({ file, phone, extraContacts = () => [], onLien = null, onUse = () => {}, askWeb = async () => false, webTokens = { get: () => null, set() {} }, port = PORT, origins = MA_VOIX_ORIGINS }) {
+function startBridge({ file, phone, extraContacts = () => [], onLien = null, lienState = () => null, onUse = () => {}, askWeb = async () => false, webTokens = { get: () => null, set() {} }, port = PORT, origins = MA_VOIX_ORIGINS }) {
   const token = crypto.randomBytes(24).toString('hex');
   let asking = null;
 
@@ -93,7 +94,16 @@ function startBridge({ file, phone, extraContacts = () => [], onLien = null, onU
       const link = phone();
 
       if (req.method === 'GET' && url === '/etat') {
-        return json(res, 200, { ok: true, data: { relie: !!link, telephone: link && link.info ? link.info.model || link.info.name || null : null } });
+        // maVoix : Ma Voix compare « groupe » (empreinte de l'identifiant, jamais l'identifiant ni le jeton)
+        // avec son propre lien, pour n'envoyer un code que s'il le faut. « delie » : la personne a choisi
+        // « Délier » ici, Ma Voix ne doit pas la relier tout seul.
+        const l = lienState() || {};
+        const maVoix = {
+          relie: !!l.linked,
+          groupe: l.linked && l.id ? crypto.createHash('sha256').update(String(l.id)).digest('hex') : null,
+          delie: !l.linked && !!l.left,
+        };
+        return json(res, 200, { ok: true, data: { relie: !!link, telephone: link && link.info ? link.info.model || link.info.name || null : null, maVoix } });
       }
       // Ma Voix (page autorisée ou appli locale avec le jeton) envoie son code « Relier mes appareils ».
       if (req.method === 'POST' && url === '/lien') {

@@ -120,6 +120,8 @@ Ma Voix (Windows) et Ma Voix Clavier peuvent lui demander d'envoyer un SMS ou de
 - Applis du PC : lire `%LOCALAPPDATA%\MaVoix\Mobile\pont.json` (`port`, `jeton`), puis envoyer l'en-tête `X-MaVoix-Jeton`.
 - Ma Voix (page web) : `POST /autoriser` ; Ma Voix Mobile demande une fois « Autoriser Ma Voix ? » et renvoie un jeton propre à cette adresse. Seules les adresses de Ma Voix sont acceptées.
 - `GET /etat`, `GET /contacts`, `POST /sms` `{ "to": "06…", "body": "…" }`, `POST /appel` `{ "number": "06…" }`. Réponses `{ ok, data }` ou `{ ok: false, error }`.
+- `POST /lien` `{ "code": "ABCDE-23456" }` : relie Ma Voix Mobile au profil Ma Voix (code « Relier mes appareils »).
+- `GET /etat` donne aussi `maVoix` : `{ relie, groupe, delie }`. `groupe` est l'empreinte SHA-256 de l'identifiant du groupe (jamais le jeton) ; Ma Voix la compare avec son propre lien et n'envoie un code que si Ma Voix Mobile n'est pas relié. `delie` : la personne a choisi « Délier » dans Ma Voix Mobile, Ma Voix ne la relie alors pas toute seule.
 
 ## Structure du code
 

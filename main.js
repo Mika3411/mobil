@@ -1266,6 +1266,7 @@ async function startMaVoixBridge() {
     bridge = await startBridge({
       file: bridgeFile(), phone: bridgePhone, askWeb: askWebPermission,
       extraContacts: () => (lien ? lien.contacts().map(c => ({ name: c.name, numbers: c.numbers })) : []),
+      lienState: () => (lien ? { linked: lien.status().linked, id: lien.state ? lien.state.id : '', left: fs.existsSync(leftMarker()) } : null),
       onLien: async code => {
         const st = await lien.join(code);
         send('app:toast', { text: `✓ Relié à Ma Voix (${st.profileName})` });

@@ -29,7 +29,7 @@ test('pont : jeton, envoi de SMS et d\'appel, refus des pages web', async () => 
 
   assert.equal((await call(b.port, 'GET', '/etat', {})).code, 401);
   assert.equal((await call(b.port, 'GET', '/etat', { ...h, Origin: 'https://exemple.fr' })).code, 403);
-  assert.deepEqual((await call(b.port, 'GET', '/etat', h)).body.data, { relie: true, telephone: 'Pixel' });
+  assert.deepEqual((await call(b.port, 'GET', '/etat', h)).body.data, { relie: true, telephone: 'Pixel', maVoix: { relie: false, groupe: null, delie: false } });
   assert.deepEqual((await call(b.port, 'GET', '/contacts', h)).body.data, [{ name: 'Maman', numbers: ['0601020304'] }]);
 
   assert.equal((await call(b.port, 'POST', '/sms', h, { to: '06 01 02 03 04', body: 'Bonjour' })).code, 200);
@@ -98,5 +98,17 @@ test('pont : Ma Voix envoie son code de liaison (POST /lien)', async () => {
   assert.equal(r.code, 200);
   assert.deepEqual(r.body.data, { profileName: 'Léa' });
   assert.deepEqual(codes, ['ABCDE23456']);
+  b.close();
+});
+
+test('pont : /etat dit à Ma Voix si Ma Voix Mobile est déjà relié à son groupe', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pont-')), 'pont.json');
+  let st = { linked: false, left: true };
+  const b = await startBridge({ file, phone: () => null, lienState: () => st, port: 0 });
+  const h = { 'X-MaVoix-Jeton': JSON.parse(fs.readFileSync(file, 'utf8')).jeton };
+  assert.deepEqual((await call(b.port, 'GET', '/etat', h)).body.data.maVoix, { relie: false, groupe: null, delie: true });
+  st = { linked: true, id: 'a'.repeat(32), left: true };
+  const m = (await call(b.port, 'GET', '/etat', h)).body.data.maVoix;
+  assert.deepEqual(m, { relie: true, groupe: require('crypto').createHash('sha256').update('a'.repeat(32)).digest('hex'), delie: false });
   b.close();
 });
