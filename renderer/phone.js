@@ -90,6 +90,7 @@ window.onDeviceSelected = async serial => {
   renderNotifs(); renderThreads(); renderConversation([]);
   $('#photos').replaceChildren();
   $('#call-banner').hidden = true;
+  if (ringing) stopRing();
   const st = await api.companionStatus(serial);
   if (st.ok && st.data.connected) { link.connected = true; renderLinkStatus(); onLinked(); }
   else ensureLink(); // liaison automatique, en silence
@@ -131,25 +132,63 @@ async function loadTab(name) {
 api.onCompanionEvent(({ serial, event, data }) => {
   if (serial !== link.serial) return;
   if (event === 'notification.posted') {
-    if (data.category === 'call') return;
-    const isNew = !notifs.has(data.key);
-    notifs.set(data.key, data);
-    renderNotifs();
-    if (isNew) {
-      if (activeTab !== 'notifs') bumpCount('#count-notifs');
-      desktopToast(data.title || data.app, data.text, data.icon, () => showTab('notifs'));
-    }
+    onNotificationPosted(data);
   } else if (event === 'notification.removed') {
     notifs.delete(data.key);
+    if (ringing && ringing.id === data.key) stopRing();
+    if (data.key === telKey) { telKey = null; if (ringing && ringing.id === 'tel') stopRing(); }
     renderNotifs();
   } else if (event === 'sms.received') {
     if (activeTab !== 'messages') bumpCount('#count-messages');
     loadThreads();
-    if (currentThread && sameNumber(currentThread.address, data.address)) openThread(currentThread, true);
+    const open = currentThread && sameNumber(currentThread.address, data.address);
+    if (open) openThread(currentThread, true);
+    const who = data.name || data.address || 'Numéro inconnu';
+    if (!(open && activeTab === 'messages' && document.hasFocus()) && !alreadyAnnounced(`sms|${MobilAlerts.fingerprint(data.body)}`)) {
+      desktopToast(`💬 SMS de ${who}`, data.body, null, () => openSmsThread({ address: data.address, name: data.name }));
+    }
   } else if (event === 'call.state') {
     showCall(data);
   }
 });
+
+function onNotificationPosted(data) {
+  const prev = notifs.get(data.key);
+  const c = MobilAlerts.classify(data, alertPrefs.mode);
+  if (c.kind === 'call') {
+    notifs.delete(data.key);
+    renderNotifs();
+    startAppCall(data, c);
+    return;
+  }
+  // La même notification mise à jour (appel décroché, raccroché…) : on arrête de sonner.
+  if (ringing && ringing.id === data.key) stopRing();
+  if (data.key === telKey) { telKey = null; if (ringing && ringing.id === 'tel') stopRing(); }
+  if (data.category === 'call') { notifs.delete(data.key); renderNotifs(); return; }
+  notifs.set(data.key, data);
+  renderNotifs();
+  // Nouvelle notification, ou nouveau message dans la même (WhatsApp garde la même par conversation).
+  const changed = !prev || prev.text !== data.text || prev.title !== data.title;
+  if (!changed || (prev && data.alertOnce)) return;
+  if (activeTab !== 'notifs') bumpCount('#count-notifs');
+  if (c.kind !== 'toast') return;
+  if (activeTab === 'notifs' && document.hasFocus()) return;
+  const body = lastLine(data.text, c.reason === 'messagerie' || c.sms);
+  const fp = c.sms ? `sms|${MobilAlerts.fingerprint(body)}` : `${data.package}|${MobilAlerts.fingerprint(`${data.title} ${body}`)}`;
+  if (alreadyAnnounced(fp)) return;
+  const icon = c.reason === 'mail' ? '✉️ ' : '';
+  const title = data.title ? `${icon}${data.title} · ${data.app}` : `${icon}${data.app}`;
+  const onClick = c.sms ? () => openSmsThread({ name: data.title }) : () => showNotif(data.key);
+  desktopToast(title, body, data.icon, onClick);
+}
+
+// Messageries : le texte long contient souvent toute la conversation, le dernier message est en bas.
+function lastLine(text, messaging) {
+  const t = String(text || '').trim();
+  if (!messaging) return t;
+  const lines = t.split('\n').map(l => l.trim()).filter(Boolean);
+  return lines[lines.length - 1] || t;
+}
 
 function bumpCount(sel) {
   const c = $(sel);
@@ -157,16 +196,139 @@ function bumpCount(sel) {
   c.hidden = false;
 }
 
+// ---------- notifications Windows ----------
+const PREF_MODE = 'mobil.toastMode', PREF_RING = 'mobil.ringOn', PREF_VOL = 'mobil.ringVol';
+const readPref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } };
+const writePref = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* stockage indisponible */ } };
+const alertPrefs = {
+  mode: ['important', 'all', 'none'].includes(readPref(PREF_MODE, 'important')) ? readPref(PREF_MODE, 'important') : 'important',
+  ring: readPref(PREF_RING, '1') !== '0',
+  vol: Math.min(100, Math.max(10, Number(readPref(PREF_VOL, '70')) || 70)),
+};
+const dedup = new MobilAlerts.Deduper(20000);
+const alreadyAnnounced = fp => dedup.check(fp);
+
+const toastClicks = new Map(); // id -> action
+let toastSeq = 0;
 function desktopToast(title, body, icon, onClick) {
-  if (!$('#opt-toasts').checked || document.hasFocus()) return;
-  try {
-    const n = new Notification(title || 'Mobil', {
-      body: (body || '').slice(0, 250),
-      icon: icon ? `data:image/png;base64,${icon}` : undefined,
-      silent: false,
-    });
-    n.onclick = () => { api.focusWindow(); onClick && onClick(); };
-  } catch { /* notifications indisponibles */ }
+  if (alertPrefs.mode === 'none') return;
+  const id = `t${++toastSeq}`;
+  if (onClick) toastClicks.set(id, onClick);
+  if (toastClicks.size > 40) toastClicks.delete(toastClicks.keys().next().value);
+  api.notifyShow({ id, title: title || 'Ma Voix Mobile', body: (body || '').slice(0, 250), icon }).catch(() => {});
+}
+api.onNotifyClick(id => { const f = toastClicks.get(id); if (f) f(); });
+
+async function openSmsThread({ address, name }) {
+  showTab('messages');
+  const find = () => threads.find(t => (address && sameNumber(t.address, address)) || (name && t.name && t.name === name));
+  let t = find();
+  if (!t) { await loadThreads(); t = find(); }
+  if (t) openThread(t);
+}
+
+function showNotif(key) {
+  showTab('notifs');
+  requestAnimationFrame(() => {
+    const li = [...document.querySelectorAll('#notifs li.notif')].find(x => x.dataset.key === key);
+    if (!li) return;
+    li.scrollIntoView({ block: 'center' });
+    li.classList.add('flash');
+    setTimeout(() => li.classList.remove('flash'), 4000);
+  });
+}
+
+// ---------- sonnerie (son créé par Web Audio, aucun fichier) ----------
+const RING_MAX_MS = 60000;
+let telKey = null;  // notification du composeur pour l'appel téléphonique qui sonne
+let ringing = null; // { id, title, sub, icon, video, actions, sounding, stopAt }
+let audio = null;   // { ctx, master, timer }
+
+function ringSound(on) {
+  if (!on) {
+    if (audio) { clearInterval(audio.timer); audio.ctx.close().catch(() => {}); audio = null; }
+    return;
+  }
+  if (audio) return;
+  const ctx = new AudioContext();
+  const master = ctx.createGain();
+  master.gain.value = (alertPrefs.vol / 100) ** 2;
+  master.connect(ctx.destination);
+  // Motif doux : deux arpèges montants (mi, sol#, si, mi), puis un silence. Répété toutes les 3 s.
+  const note = (freq, at, len = 0.32) => {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    o2.type = 'triangle'; o2.frequency.value = freq * 2;
+    const g2 = ctx.createGain(); g2.gain.value = 0.15;
+    o2.connect(g2).connect(g);
+    o.connect(g).connect(master);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.5, at + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    o.start(at); o2.start(at); o.stop(at + len + 0.05); o2.stop(at + len + 0.05);
+  };
+  const pattern = () => {
+    const t = ctx.currentTime + 0.05;
+    [659.25, 830.61, 987.77, 1318.5].forEach((f, i) => note(f, t + i * 0.13));
+    [659.25, 830.61, 987.77, 1318.5].forEach((f, i) => note(f, t + 0.7 + i * 0.13));
+  };
+  pattern();
+  audio = { ctx, master, timer: setInterval(pattern, 3000) };
+}
+
+function pushRing() {
+  if (!ringing) return;
+  const { id, title, sub, icon, video, actions, sounding } = ringing;
+  api.ringShow({ id, title, sub, icon, video, sounding, actions: actions.map(a => ({ id: a.id, label: a.label, kind: a.kind })) }).catch(() => {});
+}
+
+function startRing(r) {
+  const same = ringing && ringing.id === r.id;
+  const sounding = same ? ringing.sounding : alertPrefs.ring;
+  ringing = { ...r, sounding, stopAt: same ? ringing.stopAt : Date.now() + RING_MAX_MS };
+  ringSound(sounding);
+  clearTimeout(startRing.timer);
+  startRing.timer = setTimeout(() => { if (ringing) { ringing.sounding = false; ringSound(false); pushRing(); } },
+    Math.max(0, ringing.stopAt - Date.now()));
+  pushRing();
+}
+
+function stopRing() {
+  clearTimeout(startRing.timer);
+  ringSound(false);
+  ringing = null;
+  api.ringHide().catch(() => {});
+}
+
+api.onRingAction(a => {
+  if (!ringing) { api.ringHide().catch(() => {}); return; }
+  if (a === 'mute') {
+    if (ringing.sounding) { ringing.sounding = false; ringSound(false); pushRing(); }
+    else stopRing();
+    return;
+  }
+  if (a === 'open') { showTab(ringing.tab || 'calls'); return; }
+  const act = ringing.actions.find(x => x.id === a);
+  if (act) { ringing.sounding = false; ringSound(false); pushRing(); act.run(); }
+});
+
+function startAppCall(n, c) {
+  if (c.phone) {
+    // Appel du téléphone vu par sa notification : même bannière que « call.state ».
+    telKey = n.key;
+    if (ringing && ringing.id === 'tel') return;
+    showCall({ state: 'ringing', number: null, name: (n.text || '').split('\n')[0] || n.title });
+    return;
+  }
+  const actions = (n.actions || []).map((a, i) => ({ a, i })).filter(({ a }) => !a.reply).slice(0, 3).map(({ a, i }) => ({
+    id: `act${i}`, label: a.title,
+    kind: /r[ée]pond|accept|answer|d[ée]croch/i.test(a.title) ? 'ok' : (/refus|decline|reject|raccroch|ignor/i.test(a.title) ? 'danger' : ''),
+    run: () => tryPhone('notif.action', { key: n.key, index: i }),
+  }));
+  startRing({
+    id: n.key, title: MobilAlerts.callTitle(n, c), icon: n.icon, video: c.video, actions, tab: 'notifs',
+    sub: 'Ça sonne sur le téléphone',
+  });
 }
 
 // ---------- appels ----------
@@ -174,13 +336,59 @@ let callState = 'idle';
 function showCall({ state: st, number, name }) {
   const banner = $('#call-banner');
   callState = st;
+  if (st !== 'ringing' && ringing && ringing.id === 'tel') stopRing();
   if (st === 'idle') { banner.hidden = true; loadCallLog(); return; }
   banner.hidden = false;
   $('#call-state').textContent = st === 'ringing' ? 'Appel entrant' : 'En communication';
-  $('#call-who').textContent = name || number || 'Numéro masqué';
+  const who = name || number || 'Numéro masqué';
+  $('#call-who').textContent = who;
   $('#call-answer').hidden = st !== 'ringing';
-  if (st === 'ringing') desktopToast('Appel entrant', name || number || 'Numéro masqué', null, () => {});
+  if (st === 'ringing') {
+    startRing({
+      id: 'tel', title: `Appel de ${who}`, sub: name && number ? `${number} · téléphone` : 'Appel téléphonique', tab: 'calls',
+      actions: [
+        { id: 'answer', label: '📞 Décrocher', kind: 'ok', run: () => tryPhone('call.answer') },
+        { id: 'end', label: 'Raccrocher', kind: 'danger', run: () => tryPhone('call.end') },
+      ],
+    });
+  }
 }
+
+// ---------- réglages des notifications Windows et de la sonnerie ----------
+function renderAlertPrefs() {
+  for (const m of ['important', 'all', 'none']) $(`#toast-${m}`).setAttribute('aria-pressed', String(alertPrefs.mode === m));
+  $('#ring-on').setAttribute('aria-pressed', String(alertPrefs.ring));
+  $('#ring-off').setAttribute('aria-pressed', String(!alertPrefs.ring));
+  $('#ring-val').textContent = `Volume : ${alertPrefs.vol} %`;
+  $('#ring-vol').classList.toggle('off', !alertPrefs.ring);
+  $('#notifs-mode').textContent = { important: 'importantes', all: 'toutes', none: 'aucune' }[alertPrefs.mode];
+}
+for (const m of ['important', 'all', 'none']) {
+  $(`#toast-${m}`).addEventListener('click', () => { alertPrefs.mode = m; writePref(PREF_MODE, m); renderAlertPrefs(); });
+}
+$('#ring-on').addEventListener('click', () => { alertPrefs.ring = true; writePref(PREF_RING, '1'); renderAlertPrefs(); });
+$('#ring-off').addEventListener('click', () => {
+  alertPrefs.ring = false; writePref(PREF_RING, '0'); renderAlertPrefs();
+  if (ringing && ringing.sounding) { ringing.sounding = false; ringSound(false); pushRing(); }
+});
+const setVol = v => {
+  alertPrefs.vol = Math.min(100, Math.max(10, v));
+  writePref(PREF_VOL, alertPrefs.vol);
+  if (audio) audio.master.gain.value = (alertPrefs.vol / 100) ** 2;
+  renderAlertPrefs();
+};
+$('#ring-less').addEventListener('click', () => setVol(alertPrefs.vol - 10));
+$('#ring-more').addEventListener('click', () => setVol(alertPrefs.vol + 10));
+let testTimer = 0;
+$('#ring-test').addEventListener('click', () => {
+  if (ringing) return;
+  clearTimeout(testTimer);
+  ringSound(false);
+  ringSound(true);
+  testTimer = setTimeout(() => { if (!ringing) ringSound(false); }, 3500);
+});
+$('#notifs-settings').addEventListener('click', () => $('#btn-a11y').click());
+renderAlertPrefs();
 
 $('#call-answer').addEventListener('click', () => tryPhone('call.answer'));
 $('#call-end').addEventListener('click', () => tryPhone('call.end'));
@@ -566,6 +774,11 @@ async function refreshNotifs() {
   if (!list) return;
   notifs.clear();
   for (const n of list) if (n.category !== 'call') notifs.set(n.key, n);
+  // Un appel qui sonne déjà quand le téléphone se relie.
+  for (const n of list) {
+    const c = MobilAlerts.classify(n, alertPrefs.mode);
+    if (c.kind === 'call') startAppCall(n, c);
+  }
   renderNotifs();
 }
 
@@ -598,7 +811,7 @@ function renderNotifs() {
       if (await tryPhone('notif.dismiss', { key: n.key })) { notifs.delete(n.key); renderNotifs(); }
     });
     const icon = n.icon ? el('img', { src: `data:image/png;base64,${n.icon}`, alt: '' }) : el('div', { className: 'ph' });
-    ul.append(el('li', { className: 'notif' },
+    const li = el('li', { className: 'notif' },
       icon,
       el('div', {},
         el('div', { className: 'app', textContent: `${n.app} · ${when(n.time)}` }),
@@ -606,7 +819,9 @@ function renderNotifs() {
         el('div', { className: 'text', textContent: n.text }),
         ...(acts.children.length ? [acts] : []),
         ...(replyForm ? [replyForm] : [])),
-      x));
+      x);
+    li.dataset.key = n.key;
+    ul.append(li);
   }
 }
 

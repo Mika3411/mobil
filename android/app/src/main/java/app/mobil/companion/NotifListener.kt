@@ -1,6 +1,7 @@
 package app.mobil.companion
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
@@ -114,7 +115,19 @@ class NotifListener : NotificationListenerService() {
             .put("clearable", sbn.isClearable)
             .put("category", n.category ?: JSONObject.NULL)
             .put("actions", actions)
+            // Pour Windows : appel qui sonne (plein écran, CallStyle), notification silencieuse ou mise à jour.
+            .put("ongoing", sbn.isOngoing)
+            .put("fullScreen", n.fullScreenIntent != null)
+            .put("callType", ex.getInt("android.callType", 0))
+            .put("silent", isSilent(sbn))
+            .put("alertOnce", n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
     }
+
+    /** Notification rangée par Android parmi les silencieuses (importance basse ou minimale). */
+    private fun isSilent(sbn: StatusBarNotification): Boolean = try {
+        val r = NotificationListenerService.Ranking()
+        currentRanking?.getRanking(sbn.key, r) == true && r.importance in 1..NotificationManager.IMPORTANCE_LOW
+    } catch (_: Exception) { false }
 
     private fun appLabel(pkg: String): String = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()

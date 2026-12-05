@@ -192,7 +192,7 @@
 
       <div class="pane" data-pane="notifs" hidden>
         <div class="files-head">
-          <label class="check"><input type="checkbox" id="opt-toasts" checked> Afficher aussi dans Windows</label>
+          <button id="notifs-settings" aria-label="Réglages des notifications Windows et de la sonnerie">🔔 Notifications Windows : <span id="notifs-mode">importantes</span></button>
           <div class="row m0">
             <button id="notifs-clear">Tout effacer</button>
             <button id="notifs-refresh" title="Actualiser" aria-label="Actualiser les notifications">⟳</button>
@@ -390,6 +390,27 @@
         <button id="dwell-more" aria-label="Survol plus long" title="Plus long">＋</button>
       </div>
     </div>
+    <h3>Notifications Windows</h3>
+    <p class="muted small">Messages, mails et appels du téléphone affichés dans Windows, même Ma Voix Mobile réduit.</p>
+    <div class="choice choice-3" role="group" aria-label="Notifications Windows">
+      <button id="toast-important" aria-label="Notifications importantes seulement : messages et mails">Importantes</button>
+      <button id="toast-all" aria-label="Toutes les notifications">Toutes</button>
+      <button id="toast-none" aria-label="Aucune notification">Aucune</button>
+    </div>
+    <h3>Sonnerie des appels</h3>
+    <p class="muted small">Le PC sonne pour les appels du téléphone et les appels audio ou vidéo (WhatsApp, Messenger, Signal…).</p>
+    <div class="choice" role="group" aria-label="Sonnerie des appels">
+      <button id="ring-on" aria-label="Sonnerie activée">🔔 Oui</button>
+      <button id="ring-off" aria-label="Sonnerie coupée">🔕 Non</button>
+    </div>
+    <div class="dwell-settings ring-settings">
+      <div class="row" id="ring-vol">
+        <button id="ring-less" aria-label="Sonnerie moins forte" title="Moins fort">−</button>
+        <span id="ring-val" class="val" aria-live="polite"></span>
+        <button id="ring-more" aria-label="Sonnerie plus forte" title="Plus fort">＋</button>
+      </div>
+      <button id="ring-test" class="big" aria-label="Essayer la sonnerie">🔔 Essayer la sonnerie</button>
+    </div>
     <h3>Démarrage</h3>
     <button id="autostart" class="autostart" aria-pressed="false" aria-label="Démarrer Ma Voix Mobile avec Windows">🚀 Démarrer Ma Voix Mobile avec Windows : non</button>
     <p id="autostart-note" class="muted small"></p>
@@ -498,6 +519,7 @@
   <script src="modes.js"></script>
   <script src="pager.js"></script>
   <script src="dwell.js"></script>
+  <script src="../src/alerts.js"></script>
   <script src="app.js"></script>
   <script src="phone.js"></script>
   <script src="connect.js"></script>

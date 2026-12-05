@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage, Notification } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -106,6 +106,9 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // La sonnerie et les notifications doivent marcher fenêtre réduite.
+      backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
     },
   });
   // Fenêtre agrandie : les gros boutons tiennent sans aucune barre de défilement.
@@ -466,6 +469,88 @@ handle('device:devSettings', async () => {
 });
 
 handle('window:focus', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+
+// ---------- notifications Windows et sonnerie des appels ----------
+const toasts = new Map(); // id -> Notification (gardée, sinon le clic est perdu)
+function focusMain() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+handle('notify:show', o => {
+  if (!Notification.isSupported()) return false;
+  let icon;
+  try { icon = o.icon ? nativeImage.createFromDataURL(`data:image/png;base64,${o.icon}`) : undefined; } catch { icon = undefined; }
+  if (!icon || icon.isEmpty()) icon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png'));
+  const n = new Notification({
+    title: String(o.title || 'Ma Voix Mobile').slice(0, 120),
+    body: String(o.body || '').slice(0, 250),
+    icon, silent: !!o.silent,
+  });
+  const id = String(o.id);
+  n.on('click', () => { focusMain(); send('notify:click', id); });
+  n.on('close', () => { if (toasts.get(id) === n) toasts.delete(id); });
+  toasts.set(id, n);
+  // Pas plus de 30 notifications gardées en mémoire.
+  if (toasts.size > 30) toasts.delete(toasts.keys().next().value);
+  n.show();
+  return true;
+});
+
+// Windows affiche « Ma Voix Mobile » et son logo dans la notification s'il trouve un raccourci
+// du menu Démarrer portant le même identifiant d'appli : on le crée (ou le met à jour) au lancement.
+function ensureStartMenuShortcut() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  try {
+    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Ma Voix Mobile.lnk');
+    let cur = null;
+    try { cur = shell.readShortcutLink(lnk); } catch { /* absent */ }
+    if (cur && cur.target === exe && cur.appUserModelId === 'app.mobil.desktop') return;
+    shell.writeShortcutLink(lnk, cur ? 'replace' : 'create', {
+      target: exe, appUserModelId: 'app.mobil.desktop', icon: exe, iconIndex: 0, description: 'Ma Voix Mobile',
+    });
+  } catch (err) { console.error('Raccourci du menu Démarrer :', err.message); }
+}
+
+// Grande bannière d'appel : petite fenêtre toujours au premier plan, qui ne prend pas le focus
+// (on peut continuer à écrire ailleurs), visible même Ma Voix Mobile réduit.
+let ringWin = null, ringInfo = null;
+function ringBounds() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(960, wa.width - 40), height = 250;
+  return { x: wa.x + Math.round((wa.width - width) / 2), y: wa.y + 20, width, height };
+}
+handle('ring:show', info => {
+  ringInfo = info;
+  if (win && !win.isDestroyed() && !win.isFocused()) win.flashFrame(true);
+  if (ringWin && !ringWin.isDestroyed()) { ringWin.webContents.send('ring:info', info); ringWin.showInactive(); return true; }
+  ringWin = new BrowserWindow({
+    ...ringBounds(), frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, alwaysOnTop: true, show: false, backgroundColor: '#05070a', title: 'Appel – Ma Voix Mobile',
+    webPreferences: {
+      preload: path.join(__dirname, 'ring-preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+    },
+  });
+  ringWin.setAlwaysOnTop(true, 'screen-saver');
+  ringWin.loadFile(path.join(__dirname, 'renderer', 'ring.html'));
+  ringWin.webContents.on('did-finish-load', () => { if (ringInfo) ringWin.webContents.send('ring:info', ringInfo); });
+  ringWin.once('ready-to-show', () => ringWin.showInactive());
+  ringWin.on('closed', () => { ringWin = null; });
+  return true;
+});
+handle('ring:hide', () => {
+  ringInfo = null;
+  if (win && !win.isDestroyed()) win.flashFrame(false);
+  if (ringWin && !ringWin.isDestroyed()) ringWin.close();
+  return true;
+});
+ipcMain.on('ring:action', (e, action) => {
+  if (!ringWin || e.sender !== ringWin.webContents) return;
+  if (action === 'open') focusMain();
+  send('ring:action', String(action));
+});
 
 // ---------- barre de boutons à côté de l'écran du téléphone ----------
 // Taille de la barre : grands boutons par défaut, la barre envoie la taille choisie dans « Accessibilité ».
@@ -1092,6 +1177,7 @@ app.whenReady().then(() => {
   // Expose tous les boutons à la commande vocale de Windows (Accès vocal) et aux lecteurs d'écran.
   app.setAccessibilitySupportEnabled(true);
   createWindow();
+  ensureStartMenuShortcut();
   startMaVoixBridge();
   setTimeout(autoConnect, 1500);
   setInterval(autoConnect, 12000);
@@ -1133,6 +1219,7 @@ handle('pont:status', () => ({ actif: !!bridge, port: bridge ? bridge.port : nul
 handle('pont:oublier', () => { store.clearWebTokens(); return true; });
 
 app.on('window-all-closed', () => {
+  if (ringWin && !ringWin.isDestroyed()) ringWin.destroy();
   if (bridge) bridge.close();
   mirror.stopAll();
   for (const s of [...toolbars.keys()]) closeToolbar(s);

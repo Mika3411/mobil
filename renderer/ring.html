@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+  <title>Appel – Ma Voix Mobile</title>
+  <link rel="stylesheet" href="ring.css">
+  <script src="ui-size.js"></script>
+</head>
+<body>
+  <main class="ring" role="alertdialog" aria-labelledby="ring-title" aria-describedby="ring-sub">
+    <div class="head">
+      <img id="ring-icon" class="icon" alt="" hidden>
+      <div class="bell" id="ring-bell" aria-hidden="true">📞</div>
+      <div>
+        <div id="ring-title" class="title">Appel</div>
+        <div id="ring-sub" class="sub"></div>
+      </div>
+    </div>
+    <div class="acts" id="ring-acts"></div>
+  </main>
+  <script src="dwell.js"></script>
+  <script src="ring.js"></script>
+</body>
+</html>
