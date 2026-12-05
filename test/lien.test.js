@@ -174,3 +174,39 @@ test('reprend le lien de Ma Voix Clavier (fichier jamais modifié) et trouve un 
   assert.strictEqual(findCode('ABCDE-2345O'), null);
   assert.strictEqual(findCode('XABCDE234567'), null);
 });
+
+test('lien : relie Ma Voix Clavier sans jamais remplacer un lien qui marche', () => {
+  const { readKeyboardLink, writeKeyboardLink } = require('../src/lien');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'clavier-'));
+  const id = { id: 'a'.repeat(32), token: 'b'.repeat(64), key: Buffer.alloc(32, 7).toString('base64'), profileId: 'p1', profileName: 'Léa' };
+
+  // Clavier pas installé (dossier absent) : rien n'est créé.
+  const absent = path.join(base, 'absent', 'lien.json');
+  assert.equal(writeKeyboardLink(absent, id), false);
+  assert.equal(fs.existsSync(path.dirname(absent)), false);
+
+  // Clavier installé, pas relié : lien écrit au format de LienClavier (UTF-8 sans BOM).
+  const file = path.join(base, 'lien.json');
+  assert.equal(writeKeyboardLink(file, id), true);
+  const raw = fs.readFileSync(file);
+  assert.notEqual(raw[0], 0xef);
+  assert.deepEqual(JSON.parse(raw.toString('utf8')), { identite: id, rev: 0, hash: '' });
+  assert.deepEqual(readKeyboardLink(file), id);
+
+  // Lien valide déjà là (même autre profil) : jamais remplacé.
+  const other = { ...id, id: 'c'.repeat(32), profileName: 'Autre' };
+  fs.writeFileSync(file, JSON.stringify({ identite: other, rev: 4, hash: 'x' }));
+  const before = fs.readFileSync(file, 'utf8');
+  assert.equal(writeKeyboardLink(file, id), false);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+
+  // Fichier illisible : gardé à côté, puis remplacé par un lien valide.
+  fs.writeFileSync(file, '{ pas du json');
+  assert.equal(writeKeyboardLink(file, id), true);
+  assert.equal(fs.readFileSync(file + '.illisible', 'utf8'), '{ pas du json');
+
+  // Identité incomplète : rien.
+  fs.unlinkSync(file);
+  assert.equal(writeKeyboardLink(file, { ...id, token: 'court' }), false);
+  assert.equal(fs.existsSync(file), false);
+});

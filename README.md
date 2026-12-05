@@ -122,6 +122,7 @@ Ma Voix (Windows) et Ma Voix Clavier peuvent lui demander d'envoyer un SMS ou de
 - `GET /etat`, `GET /contacts`, `POST /sms` `{ "to": "06…", "body": "…" }`, `POST /appel` `{ "number": "06…" }`. Réponses `{ ok, data }` ou `{ ok: false, error }`.
 - `POST /lien` `{ "code": "ABCDE-23456" }` : relie Ma Voix Mobile au profil Ma Voix (code « Relier mes appareils »).
 - `GET /etat` donne aussi `maVoix` : `{ relie, groupe, delie }`. `groupe` est l'empreinte SHA-256 de l'identifiant du groupe (jamais le jeton) ; Ma Voix la compare avec son propre lien et n'envoie un code que si Ma Voix Mobile n'est pas relié. `delie` : la personne a choisi « Délier » dans Ma Voix Mobile, Ma Voix ne la relie alors pas toute seule.
+- Ma Voix Clavier : quand Ma Voix Mobile est relié et que le clavier est installé sur ce PC mais pas relié, Ma Voix Mobile écrit `%LOCALAPPDATA%\MaVoix\ClavierVisuel\lien.json` (même format que le clavier, qui le relit toutes les 30 s). Une seule fois par profil (`lien-clavier-partage.json`), jamais par-dessus un lien qui marche : un clavier délié exprès n'est pas relié de nouveau.
 
 ## Structure du code
 

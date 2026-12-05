@@ -105,6 +105,32 @@ function readKeyboardLink(file) {
   } catch { return null; }
 }
 
+/**
+ * Relie Ma Voix Clavier au même profil en écrivant son lien.json au format qu'il écrit lui-même
+ * (LienClavier.Ecrire : JSON en clair, UTF-8 sans BOM, { identite, rev: 0, hash: "" } comme après un code).
+ * N'écrit rien si le clavier n'est pas installé (dossier absent) ou s'il a déjà un lien valide.
+ * @returns {boolean} true si le lien a été écrit
+ */
+function writeKeyboardLink(file, identity) {
+  const i = identity || {};
+  if (!/^[a-f0-9]{32}$/.test(i.id) || !/^[a-f0-9]{64}$/.test(i.token) || Buffer.from(String(i.key || ''), 'base64').length !== 32) return false;
+  if (!fs.existsSync(path.dirname(file))) return false;
+  if (readKeyboardLink(file)) return false;
+  if (fs.existsSync(file)) {
+    // Fichier illisible : le clavier le considère comme « pas relié » ; on le garde à côté.
+    try { fs.copyFileSync(file, file + '.illisible'); } catch { /* sans importance */ }
+  }
+  const data = { identite: { id: i.id, token: i.token, key: i.key, profileId: String(i.profileId || ''), profileName: String(i.profileName || 'Mon profil') }, rev: 0, hash: '' };
+  const tmp = file + '.mobile.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data), 'utf8');
+  try {
+    // Dernière vérification : le clavier a pu se relier entre-temps.
+    if (readKeyboardLink(file)) { fs.unlinkSync(tmp); return false; }
+    fs.renameSync(tmp, file);
+  } catch (err) { try { fs.unlinkSync(tmp); } catch { /* déjà parti */ } throw err; }
+  return true;
+}
+
 /** Un code « Relier mes appareils » dans un texte (presse-papiers), ou null. */
 function findCode(text) {
   const m = /(?:^|[^0-9A-Za-z])([2-9A-HJ-NP-Za-hj-np-z]{5})[\s-]?([2-9A-HJ-NP-Za-hj-np-z]{5})(?![0-9A-Za-z])/.exec(String(text || '').slice(0, 200));
@@ -164,6 +190,13 @@ class Lien extends EventEmitter {
       lastSync: this.state ? this.state.lastSync : 0,
       message: this.message,
     };
+  }
+
+  /** Identité complète du groupe (avec jeton et clé) : seulement pour relier Ma Voix Clavier sur ce PC. */
+  identity() {
+    if (!this.state) return null;
+    const { id, profileId, profileName } = this.state;
+    return { id, token: this.secret.token, key: this.secret.key, profileId, profileName };
   }
 
   contacts() { return this.state ? this.secret.contacts : []; }
@@ -288,4 +321,4 @@ class Lien extends EventEmitter {
   }
 }
 
-module.exports = { Lien, LienError, readKeyboardLink, findCode, deriveFromCode, seal, open, normalizeCode, isCode, parseProfile, parseAbbreviations, ENDPOINT };
+module.exports = { Lien, LienError, readKeyboardLink, writeKeyboardLink, findCode, deriveFromCode, seal, open, normalizeCode, isCode, parseProfile, parseAbbreviations, ENDPOINT };

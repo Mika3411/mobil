@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage, Notific
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const crypto = require('crypto');
 const adb = require('./src/adb');
 const { Mirror } = require('./src/mirror');
 const { followWindow } = require('./src/follow');
@@ -11,7 +12,7 @@ const { QrPairing } = require('./src/qrpair');
 const { LanLink, discover } = require('./src/lan');
 const { Store } = require('./src/store');
 const { startBridge } = require('./src/pont');
-const { Lien, readKeyboardLink, findCode } = require('./src/lien');
+const { Lien, readKeyboardLink, writeKeyboardLink, findCode } = require('./src/lien');
 const QRCode = require('qrcode');
 
 const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
@@ -1202,6 +1203,7 @@ function startLien() {
   });
   lien.on('change', () => {
     if (lien.status().linked) fs.rm(leftMarker(), { force: true }, () => {});
+    shareWithKeyboard();
     send('lien:state', lien.status());
     for (const w of writers.values()) if (!w.isDestroyed()) w.webContents.send('lien:abbr', lienAbbr());
   });
@@ -1211,6 +1213,25 @@ function startLien() {
   if (!lien.status().linked && keyboardLink() && !fs.existsSync(leftMarker())) setTimeout(() => adoptKeyboard().catch(() => {}), 2000);
   else setTimeout(tick, 3000);
   setInterval(tick, 60000);
+  setTimeout(shareWithKeyboard, 4000);
+}
+// Ma Voix Mobile relié, Ma Voix Clavier installé mais pas relié : on relie aussi le clavier (il relit
+// lien.json toutes les 30 s). Une seule fois par profil : si la personne délie ensuite le clavier, on la laisse.
+const keyboardSharedFile = () => path.join(app.getPath('userData'), 'lien-clavier-partage.json');
+function shareWithKeyboard() {
+  try {
+    const id = lien && lien.identity();
+    if (!id) return;
+    const groupe = crypto.createHash('sha256').update(id.id).digest('hex');
+    let done = null;
+    try { done = JSON.parse(fs.readFileSync(keyboardSharedFile(), 'utf8')).groupe; } catch { /* jamais fait */ }
+    if (done === groupe) return;
+    const k = keyboardLink();
+    if (k) { if (k.id === id.id) fs.writeFileSync(keyboardSharedFile(), JSON.stringify({ groupe })); return; }
+    if (!writeKeyboardLink(keyboardLinkFile(), id)) return;
+    fs.writeFileSync(keyboardSharedFile(), JSON.stringify({ groupe, at: new Date().toISOString() }));
+    send('app:toast', { text: `✓ Ma Voix Clavier relié aussi (${id.profileName})` });
+  } catch (err) { console.error('Lien du clavier :', err.message); }
 }
 // Dictionnaire envoyé aux zones de texte : rien tant que Ma Voix Mobile n'est pas relié.
 const lienAbbr = () => (lien && lien.status().linked ? lien.abbreviations() : null);
