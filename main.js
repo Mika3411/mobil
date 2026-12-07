@@ -30,9 +30,21 @@ function requireMode(name, label) {
 
 const exe = process.platform === 'win32' ? '.exe' : '';
 
-// Cherche adb/scrcpy : dans l'app empaquetée, puis dans vendor/, sinon dans le PATH.
+// Copie à l'abri des outils embarqués (src/outils.js) : le dossier temporaire de l'exe portable
+// peut perdre scrcpy ou l'APK pendant que l'app tourne. null hors app empaquetée.
+const { secureTools, cleanOldTools } = require('./src/outils');
+const toolsDir = (() => {
+  if (!app.isPackaged) return null;
+  const root = path.join(app.getPath('userData'), 'outils');
+  const dir = secureTools(process.resourcesPath, path.join(root, app.getVersion()), ['scrcpy', 'companion.apk']);
+  if (dir) cleanOldTools(root, app.getVersion());
+  return dir;
+})();
+
+// Cherche adb/scrcpy : copie à l'abri, dans l'app empaquetée, puis dans vendor/, sinon dans le PATH.
 function findTool(name) {
   const candidates = [
+    ...(toolsDir ? [path.join(toolsDir, 'scrcpy', name + exe)] : []),
     path.join(process.resourcesPath || '', 'scrcpy', name + exe),
     path.join(__dirname, 'vendor', 'scrcpy', name + exe),
   ];
@@ -49,6 +61,7 @@ let win;
 // L'APK de l'app compagnon : dans l'app empaquetée, dans vendor/, ou tout juste compilée.
 function findApk() {
   const candidates = [
+    ...(toolsDir ? [path.join(toolsDir, 'companion.apk')] : []),
     path.join(process.resourcesPath || '', 'companion.apk'),
     path.join(__dirname, 'vendor', 'companion.apk'),
     path.join(__dirname, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'),
