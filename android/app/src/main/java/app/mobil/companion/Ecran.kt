@@ -44,8 +44,12 @@ object Ecran {
     @Volatile var running = false
     @Volatile var lastError: String? = null
     @Volatile var lastFrameAt = 0L
+    /** Dernier signe de la fenêtre du PC (elle redemande l'état toutes les 5 s). */
+    @Volatile var lastPing = 0L
+    fun ping() { lastPing = SystemClock.uptimeMillis() }
 
     fun start(ctx: Context, req: JSONObject): JSONObject {
+        ping()
         maxSize = req.optInt("maxSize", 1280).coerceIn(320, 2400)
         fps = req.optInt("fps", 8).coerceIn(1, 20)
         quality = req.optInt("quality", 60).coerceIn(20, 90)
@@ -72,7 +76,7 @@ object Ecran {
         return state(ctx)
     }
 
-    fun state(ctx: Context): JSONObject = JSONObject()
+    fun state(ctx: Context): JSONObject = ping().let { JSONObject() }
         .put("running", running)
         .put("control", EcranAccessibilite.instance != null)
         .put("error", lastError ?: JSONObject.NULL)
@@ -112,6 +116,7 @@ class EcranService : Service() {
     private val handler = Handler(thread.looper)
     private var lastSent = 0L
     private var lastCrc = -1L
+    private var noClientSince = 0L
     private var frame = 0L
     @Volatile private var force = true
     private var realW = 0
@@ -134,6 +139,7 @@ class EcranService : Service() {
                 }, handler)
                 createDisplay()
                 Ecran.running = true
+                handler.postDelayed(watchdog, 5000)
             } catch (e: Exception) {
                 Ecran.lastError = "Capture impossible : ${e.message}"
                 stopSelf()
@@ -143,6 +149,16 @@ class EcranService : Service() {
     }
 
     fun forceNextFrame() { force = true }
+
+    // Même écran immobile (aucune image nouvelle) : sans PC relié pendant 10 s, la capture s'arrête.
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val now = SystemClock.uptimeMillis()
+            // Fenêtre fermée (ou PC parti) : plus de signe depuis 15 s, la capture s'arrête.
+            if (!Hub.hasClients || now - Ecran.lastPing > 15_000) { stopSelf(); return }
+            handler.postDelayed(this, 5000)
+        }
+    }
 
     private fun goForeground() {
         val nm = getSystemService(NotificationManager::class.java)
@@ -206,7 +222,13 @@ class EcranService : Service() {
         val image = try { r.acquireLatestImage() } catch (_: Exception) { null } ?: return
         try {
             val now = SystemClock.uptimeMillis()
-            if (!Hub.hasClients) return
+            // Plus aucun PC relié depuis 10 s (fenêtre fermée brutalement, Wi‑Fi coupé) : la capture s'arrête.
+            if (!Hub.hasClients) {
+                if (noClientSince == 0L) noClientSince = now
+                else if (now - noClientSince > 10_000) { noClientSince = 0L; stopSelf() }
+                return
+            }
+            noClientSince = 0L
             if (!force && now - lastSent < 1000L / Ecran.fps) return
             val plane = image.planes[0]
             val rowPadding = plane.rowStride - plane.pixelStride * image.width
@@ -241,6 +263,7 @@ class EcranService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(watchdog)
         handler.post { release() }
         thread.quitSafely()
         instance = null

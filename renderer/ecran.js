@@ -54,6 +54,9 @@
     else if (event === 'ecran.fin') setStatus("L'affichage s'est arrêté sur le téléphone (écran verrouillé ?).", true);
   });
 
+  // Signe de vie pour le téléphone : sans lui pendant 15 s (fenêtre fermée), la capture s'arrête toute seule.
+  setInterval(() => { cmd('ecran.etat').catch(() => {}); }, 5000);
+
   // Plus d'image depuis longtemps : on le dit (téléphone éteint, Wi‑Fi coupé…).
   setInterval(() => {
     if (imgW && Date.now() - lastAt > 15000 && !status.textContent) setStatus("Plus d'image du téléphone. Est-il allumé et sur le Wi‑Fi ?", true);
