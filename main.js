@@ -23,7 +23,9 @@ const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
 //  - wifiPair : association sans fil Android 11+ avec code (device:pair, wifi:discover) ou QR code (qr:*) ;
 //  - lan : « Autour de moi », liaison Wi‑Fi directe avec Ma Voix Compagnon (src/lan.js) ;
 //  - bluetooth : liaison Bluetooth avec Ma Voix Compagnon (src/bluetooth.js).
-const MODES = Object.freeze({ usb: true, wifiAdb: true, wifiPair: false, lan: false, bluetooth: false });
+// lanReconnect : reconnexion Wi‑Fi directe (Ma Voix Compagnon, chiffrée) aux téléphones déjà reliés par câble,
+// sans débogage : messages, appels, photos et écran continuent même si le débogage est coupé ou expiré.
+const MODES = Object.freeze({ usb: true, wifiAdb: true, wifiPair: false, lan: false, lanReconnect: true, bluetooth: false });
 function requireMode(name, label) {
   if (!MODES[name]) throw new Error(`${label} est désactivé dans cette version de Ma Voix Mobile.`);
 }
@@ -98,7 +100,11 @@ function wireLink(link) {
     send('companion:state', { serial, ...st });
     if (/^(bt|net):/.test(serial)) directChanged();
   });
-  link.on('event', (event, data) => send('companion:event', { serial, event, data }));
+  link.on('event', (event, data) => {
+    // Images de l'écran : seulement à la fenêtre de l'écran de ce téléphone (pas à la fenêtre principale).
+    if (event.startsWith('ecran.')) { ecranEvent(serial, event, data); return; }
+    send('companion:event', { serial, event, data });
+  });
   links.set(serial, link);
 }
 
@@ -148,6 +154,45 @@ function handle(channel, fn) {
     catch (err) { return { ok: false, error: err.message }; }
   });
 }
+
+// ---------- Écran du téléphone sans débogage (Ma Voix Compagnon : capture + accessibilité) ----------
+const ecranWindows = new Map(); // serial -> BrowserWindow
+const ECRAN_CMDS = new Set(['ecran.demarrer', 'ecran.arreter', 'ecran.etat', 'ecran.toucher', 'ecran.glisser',
+  'ecran.bouton', 'ecran.texte', 'ecran.effacer', 'ecran.entree']);
+
+function ecranEvent(serial, event, data) {
+  const w = ecranWindows.get(serial);
+  if (w && !w.isDestroyed()) w.webContents.send('ecran:event', { event, data });
+}
+
+function openEcran(serial, title) {
+  const old = ecranWindows.get(serial);
+  if (old && !old.isDestroyed()) { old.show(); old.focus(); return; }
+  const area = screen.getPrimaryDisplay().workArea;
+  const w = new BrowserWindow({
+    width: Math.min(560, area.width), height: Math.min(area.height, 1000),
+    minWidth: 360, minHeight: 480, backgroundColor: '#0b1220', autoHideMenuBar: true,
+    title: title ? `Écran — ${title}` : 'Écran du téléphone',
+    webPreferences: { preload: path.join(__dirname, 'ecran-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  ecranWindows.set(serial, w);
+  w.loadFile(path.join(__dirname, 'renderer', 'ecran.html'), { query: { serial } });
+  w.on('closed', () => {
+    if (ecranWindows.get(serial) === w) ecranWindows.delete(serial);
+    const link = links.get(serial);
+    if (link && link.connected) link.request('ecran.arreter', {}).catch(() => {});
+  });
+}
+
+handle('ecran:open', (serial, title) => openEcran(serial, title));
+ipcMain.handle('ecran:cmd', async (e, serial, cmd, params) => {
+  try {
+    const w = ecranWindows.get(serial);
+    if (!w || w.webContents !== e.sender) throw new Error('Fenêtre inconnue');
+    if (!ECRAN_CMDS.has(cmd)) throw new Error('Commande refusée');
+    return { ok: true, data: await getLink(serial).request(cmd, params || {}, 15000) };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
 
 handle('tools:status', () => ({ adb: mirror.adbPath, scrcpy: mirror.scrcpyPath }));
 handle('devices:list', async () => {
@@ -296,7 +341,7 @@ const connecting = new Map(); // id -> promise
 
 /** Reconnexion à un téléphone déjà relié à ce PC. */
 function connectLan(id) {
-  if (!MODES.lan) return Promise.reject(new Error('La liaison « Autour de moi » est désactivée dans cette version de Ma Voix Mobile.'));
+  if (!MODES.lan && !MODES.lanReconnect) return Promise.reject(new Error('La liaison « Autour de moi » est désactivée dans cette version de Ma Voix Mobile.'));
   if (connecting.has(id)) return connecting.get(id);
   const p = (async () => {
     const existing = links.get(`net:${id}`);
@@ -404,7 +449,7 @@ async function autoConnect() {
   if (MODES.wifiAdb) reconnectAdbWifi().catch(() => {});
   // Reconnexion Wi‑Fi directe (Ma Voix Compagnon) seulement si « Autour de moi » est actif.
   // (Le Bluetooth ne se reconnecte jamais tout seul : il faut le choisir dans « Ajouter un téléphone ».)
-  if (!MODES.lan) return;
+  if (!MODES.lan && !MODES.lanReconnect) return;
   await scanLan().catch(() => []);
   const viaAdb = new Set(adbPhones.values());
   for (const p of store.phones()) {
@@ -422,7 +467,7 @@ async function autoConnect() {
 }
 
 handle('direct:linked', () => [...links.values()]
-  .filter(l => l.connected && ((MODES.bluetooth && l instanceof BluetoothLink) || (MODES.lan && l instanceof LanLink)))
+  .filter(l => l.connected && ((MODES.bluetooth && l instanceof BluetoothLink) || ((MODES.lan || MODES.lanReconnect) && l instanceof LanLink)))
   .map(l => {
     const bt = l instanceof BluetoothLink;
     const id = l.serial.slice(bt ? 3 : 4);

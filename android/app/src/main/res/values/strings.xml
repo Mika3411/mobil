@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ma Voix Compagnon</string>
+    <string name="ecran_accessibilite_description">Permet à Ma Voix Mobile, sur votre PC relié, de toucher l\'écran, d\'appuyer sur Retour ou Accueil et d\'écrire dans la zone de texte active. Rien n\'est lu ni envoyé ailleurs.</string>
 </resources>

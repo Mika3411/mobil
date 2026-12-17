@@ -4,6 +4,7 @@ const call = (ch, ...args) => ipcRenderer.invoke(ch, ...args);
 
 contextBridge.exposeInMainWorld('mobil', {
   toolsStatus: () => call('tools:status'),
+  ecranOpen: (serial, title) => call('ecran:open', serial, title),
   listDevices: () => call('devices:list'),
   openDevSettings: () => call('device:devSettings'),
   autostartGet: () => call('autostart:get'),

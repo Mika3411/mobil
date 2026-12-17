@@ -1,0 +1,28 @@
+@font-face { font-family: "Inter"; src: url("fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1220; color: #edf5ff; font: 18px/1.35 "Inter", "Segoe UI", system-ui, sans-serif; }
+body { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.row { flex: none; display: grid; gap: 8px; }
+.top { grid-template-columns: repeat(5, 1fr); }
+.bottom { grid-template-columns: 1fr auto auto auto; align-items: stretch; }
+.middle { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 72px; gap: 8px; }
+.side { display: grid; grid-template-rows: 1fr 1fr; gap: 8px; }
+.stage { position: relative; min-height: 0; background: #000; border-radius: 14px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+canvas { width: 100%; height: 100%; object-fit: contain; display: block; cursor: pointer; touch-action: none; }
+.status { position: absolute; left: 12px; right: 12px; top: 40%; text-align: center; font-size: 20px; color: #cbd6e4; pointer-events: none; }
+.status:empty { display: none; }
+#retry { position: absolute; left: 50%; top: 55%; transform: translateX(-50%); padding: 0 24px; }
+.hidden { display: none !important; }
+button { min-height: 64px; font: inherit; font-size: 18px; color: #edf5ff; background: #18212d; border: 1px solid #22303f; border-radius: 12px; cursor: pointer; padding: 6px 10px; }
+button:hover { background: #203042; }
+button.primary { background: #2474ff; border-color: #2474ff; color: #fff; font-weight: 600; }
+.side button { font-size: 28px; }
+#enter, #erase { min-width: 72px; font-size: 24px; }
+textarea { min-height: 64px; resize: none; font: inherit; font-size: 20px; color: #edf5ff; background: #18212d; border: 2px solid #22303f; border-radius: 12px; padding: 8px 12px; }
+textarea:focus { outline: 3px solid #2474ff; outline-offset: 1px; }
+.msg { margin: 0; min-height: 22px; font-size: 15px; flex: none; }
+.msg.ok { color: #25d39f; }
+.msg.err { color: #ff6464; }
+.dwell { position: fixed; pointer-events: none; z-index: 10; border: 4px solid #2474ff; border-radius: 12px; overflow: hidden; }
+.dwell-bar { position: absolute; left: 0; bottom: 0; height: 7px; width: 0; background: #2474ff; }
+.dwell-count { position: absolute; right: 1px; top: 1px; font-size: 13px; font-weight: 600; background: #2474ff; color: #fff; padding: 0 3px; border-radius: 4px; }

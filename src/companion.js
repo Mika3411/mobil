@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const { EventEmitter } = require('events');
 const adb = require('./adb');
+const { grantScreenAccess } = require('./ecran-acces');
 
 const PKG = 'app.mobil.companion';
 const PHONE_PORT = 28183;
@@ -104,7 +105,7 @@ class LinkBase extends EventEmitter {
 
 /** Liaison par adb (câble USB ou Wi‑Fi). */
 // versionCode de android/app/build.gradle.kts : à garder identique.
-const COMPANION_VERSION = 15;
+const COMPANION_VERSION = 16;
 
 function parseVersionCode(dumpsys) {
   const m = /versionCode=(\d+)/.exec(dumpsys || '');
@@ -163,6 +164,8 @@ class CompanionLink extends LinkBase {
             { serial: this.serial }).catch(() => {});
           this.info.permissions = await this.request('permissions').catch(() => this.info.permissions);
         }
+        // Une seule fois par le câble : l'écran pourra ensuite s'afficher et se commander sans débogage.
+        await grantScreenAccess(adb, this.serial).catch(() => {});
         // Clé de liaison permanente, pour pouvoir se reconnecter plus tard en Bluetooth.
         const link = await this.request('link.key').catch(() => null);
         if (link && link.key) this.emit('key', { ...link, name: [this.info.manufacturer, this.info.model].filter(Boolean).join(' ') });

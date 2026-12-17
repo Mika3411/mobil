@@ -61,6 +61,16 @@ class Commands(private val ctx: Context) {
         "photos.thumb" -> thumb(req.getLong("photoId"), req.optInt("size", 256))
         "phone.ring" -> ring(true)
         "phone.stopRing" -> ring(false)
+        // Écran sur le PC sans débogage (Ecran.kt, EcranAccessibilite.kt).
+        "ecran.demarrer" -> Ecran.start(ctx, req)
+        "ecran.arreter" -> Ecran.stop(ctx)
+        "ecran.etat" -> Ecran.state(ctx)
+        "ecran.toucher" -> EcranAccessibilite.tap(req)
+        "ecran.glisser" -> EcranAccessibilite.swipe(req)
+        "ecran.bouton" -> EcranAccessibilite.key(req.getString("nom"))
+        "ecran.texte" -> EcranAccessibilite.text(req.getString("texte"))
+        "ecran.effacer" -> EcranAccessibilite.erase()
+        "ecran.entree" -> EcranAccessibilite.enter()
         else -> throw IllegalArgumentException("Commande inconnue : $cmd")
     }
 

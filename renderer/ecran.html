@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' blob: data:">
+  <title>Écran du téléphone</title>
+  <link rel="stylesheet" href="ecran.css">
+  <script src="ui-size.js"></script>
+</head>
+<body>
+  <div class="row top">
+    <button id="back" aria-label="Retour sur le téléphone">◀ Retour</button>
+    <button id="home" aria-label="Écran d'accueil du téléphone">⌂ Accueil</button>
+    <button id="recents" aria-label="Applications récentes du téléphone">▢ Récentes</button>
+    <button id="notifs" aria-label="Volet des notifications du téléphone">🔔 Notifs</button>
+    <button id="close" aria-label="Fermer l'écran du téléphone">✕ Fermer</button>
+  </div>
+  <div class="middle">
+    <div id="stage" class="stage">
+      <canvas id="screen" aria-label="Écran du téléphone : cliquer pour toucher, glisser pour faire défiler, clic droit pour Retour"></canvas>
+      <div id="status" class="status" aria-live="polite">Connexion à l'écran du téléphone…</div>
+      <button id="retry" class="primary hidden">↻ Afficher de nouveau</button>
+    </div>
+    <div class="side">
+      <button id="up" aria-label="Faire défiler vers le haut">▲</button>
+      <button id="down" aria-label="Faire défiler vers le bas">▼</button>
+    </div>
+  </div>
+  <div class="row bottom">
+    <textarea id="text" rows="2" aria-label="Texte à écrire sur le téléphone" placeholder="Texte à écrire sur le téléphone"></textarea>
+    <button id="send" class="primary" aria-label="Écrire le texte sur le téléphone">✍ Écrire</button>
+    <button id="enter" aria-label="Touche Entrée du téléphone">↵</button>
+    <button id="erase" aria-label="Effacer un caractère sur le téléphone">⌫</button>
+  </div>
+  <p id="msg" class="msg" aria-live="polite"></p>
+  <script src="dwell.js"></script>
+  <script src="ecran-geste.js"></script>
+  <script src="ecran.js"></script>
+</body>
+</html>

@@ -122,6 +122,8 @@ async function renderMain() {
   document.querySelectorAll('.adb-only').forEach(e => e.classList.toggle('off', !!d.direct));
   if (d.direct && typeof activeTab !== 'undefined' && (activeTab === 'files' || activeTab === 'apps')) showTab('home');
   $('#direct-note').hidden = !d.direct;
+  // Sans débogage (Wi‑Fi direct) : l'écran passe par Ma Voix Compagnon.
+  $('#ecran-card').hidden = !(d.direct && d.kind !== 'bt');
   if (d.direct) {
     $('#d-battery').textContent = '—';
     loadInfo(d.serial);
@@ -163,6 +165,13 @@ function updateMirrorButton() {
   b.textContent = on ? "Fermer l'écran" : "Afficher l'écran";
   b.classList.toggle('danger', on);
 }
+
+$('#btn-ecran').addEventListener('click', async () => {
+  const d = current();
+  if (!d) return;
+  const r = await api.ecranOpen(d.serial, d.model || 'Téléphone');
+  if (!r.ok) toast(r.error);
+});
 
 $('#btn-mirror').addEventListener('click', async () => {
   const d = current();
