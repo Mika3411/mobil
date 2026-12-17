@@ -13,6 +13,8 @@ const { LanLink, discover } = require('./src/lan');
 const { Store } = require('./src/store');
 const { startBridge } = require('./src/pont');
 const { Lien, readKeyboardLink, writeKeyboardLink, findCode } = require('./src/lien');
+const sansDebogage = require('./src/sansdebogage');
+const { setupEcran } = require('./src/ecran');
 const QRCode = require('qrcode');
 
 const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
@@ -23,7 +25,9 @@ const store = new Store(path.join(app.getPath('userData'), 'mobil.json'));
 //  - wifiPair : association sans fil Android 11+ avec code (device:pair, wifi:discover) ou QR code (qr:*) ;
 //  - lan : « Autour de moi », liaison Wi‑Fi directe avec Ma Voix Compagnon (src/lan.js) ;
 //  - bluetooth : liaison Bluetooth avec Ma Voix Compagnon (src/bluetooth.js).
-const MODES = Object.freeze({ usb: true, wifiAdb: true, wifiPair: false, lan: false, bluetooth: false });
+const MODES = Object.freeze({ usb: true, wifiAdb: true, wifiPair: false, lan: false, bluetooth: false, lanKnown: true });
+// lanKnown : reconnexion Wi‑Fi directe, sans débogage, aux téléphones déjà reliés une fois par câble
+// (la clé de liaison vient d'adb). Sert à l'écran sans débogage quand Android a oublié l'autorisation adb.
 function requireMode(name, label) {
   if (!MODES[name]) throw new Error(`${label} est désactivé dans cette version de Ma Voix Mobile.`);
 }
@@ -83,6 +87,8 @@ function getLink(serial) {
       try { store.rememberKey(k.deviceId, k.key, k.name); send('bt:phones', store.phones()); } catch { /* disque plein ? */ }
       // Relié par câble : inutile de garder aussi la liaison Wi‑Fi directe.
       adbPhones.set(serial, k.deviceId);
+      // Réglage unique de l'écran sans débogage, tant qu'adb est là (sans effet s'il est déjà fait).
+      sansDebogage.prepare(adb, serial).catch(() => {});
       const direct = links.get(`net:${k.deviceId}`);
       if (direct) direct.close();
     });
@@ -233,6 +239,9 @@ handle('contacts:delete', async (serial, id, expectName, raws) => {
   }
 });
 
+// Écran sans débogage (par Ma Voix Compagnon).
+setupEcran({ BrowserWindow, ipcMain, handle, getLink, appDir: __dirname });
+
 handle('companion:request', (serial, cmd, params) => {
   if (!ALLOWED.has(cmd)) throw new Error('Commande non autorisée');
   return getLink(serial).request(cmd, params || {});
@@ -296,7 +305,7 @@ const connecting = new Map(); // id -> promise
 
 /** Reconnexion à un téléphone déjà relié à ce PC. */
 function connectLan(id) {
-  if (!MODES.lan) return Promise.reject(new Error('La liaison « Autour de moi » est désactivée dans cette version de Ma Voix Mobile.'));
+  if (!MODES.lan && !MODES.lanKnown) return Promise.reject(new Error('La liaison « Autour de moi » est désactivée dans cette version de Ma Voix Mobile.'));
   if (connecting.has(id)) return connecting.get(id);
   const p = (async () => {
     const existing = links.get(`net:${id}`);
@@ -404,7 +413,7 @@ async function autoConnect() {
   if (MODES.wifiAdb) reconnectAdbWifi().catch(() => {});
   // Reconnexion Wi‑Fi directe (Ma Voix Compagnon) seulement si « Autour de moi » est actif.
   // (Le Bluetooth ne se reconnecte jamais tout seul : il faut le choisir dans « Ajouter un téléphone ».)
-  if (!MODES.lan) return;
+  if (!MODES.lan && !MODES.lanKnown) return;
   await scanLan().catch(() => []);
   const viaAdb = new Set(adbPhones.values());
   for (const p of store.phones()) {
@@ -422,7 +431,7 @@ async function autoConnect() {
 }
 
 handle('direct:linked', () => [...links.values()]
-  .filter(l => l.connected && ((MODES.bluetooth && l instanceof BluetoothLink) || (MODES.lan && l instanceof LanLink)))
+  .filter(l => l.connected && ((MODES.bluetooth && l instanceof BluetoothLink) || ((MODES.lan || MODES.lanKnown) && l instanceof LanLink)))
   .map(l => {
     const bt = l instanceof BluetoothLink;
     const id = l.serial.slice(bt ? 3 : 4);

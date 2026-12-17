@@ -59,6 +59,18 @@ class Commands(private val ctx: Context) {
         "apps.icons" -> appIcons(strings(req.optJSONArray("packages") ?: req.optJSONArray("pkgs")), req.optInt("size", 96))
         "photos.list" -> photos(req.optInt("limit", 60), req.optInt("offset", 0))
         "photos.thumb" -> thumb(req.getLong("photoId"), req.optInt("size", 256))
+        "screen.status" -> ScreenState.status()
+        "screen.start" -> screenStart(req.optInt("maxSize", 1080), req.optInt("fps", 8), req.optInt("quality", 55))
+        "screen.stop" -> { ScreenService.stop(ctx); ScreenState.status() }
+        "screen.wake" -> { ScreenActivity.start(ctx, false); true }
+        "screen.tap" -> ScreenAccess.need().tap(req.getDouble("x"), req.getDouble("y"))
+        "screen.long" -> ScreenAccess.need().tap(req.getDouble("x"), req.getDouble("y"), 800)
+        "screen.swipe" -> ScreenAccess.need().swipe(req.getDouble("x1"), req.getDouble("y1"),
+            req.getDouble("x2"), req.getDouble("y2"), req.optLong("ms", 300))
+        "screen.key" -> ScreenAccess.need().key(req.getString("key"))
+        "screen.text" -> ScreenAccess.need().type(req.getString("text"))
+        "screen.erase" -> ScreenAccess.need().erase()
+        "screen.enter" -> ScreenAccess.need().enter()
         "phone.ring" -> ring(true)
         "phone.stopRing" -> ring(false)
         else -> throw IllegalArgumentException("Commande inconnue : $cmd")
@@ -616,5 +628,27 @@ class Commands(private val ctx: Context) {
         return JSONObject()
             .put("level", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
             .put("charging", bm.isCharging)
+    }
+
+    // ---------- Écran sans débogage ----------
+
+    /**
+     * Démarre le partage d'écran (allume l'écran au passage). Si Android affiche sa demande d'accord
+     * (réglage par câble pas encore fait), on le signale au PC sans jamais la valider soi-même.
+     */
+    private fun screenStart(maxSize: Int, fps: Int, quality: Int): JSONObject {
+        ScreenState.maxSize = maxSize.coerceIn(480, 2400)
+        ScreenState.fps = fps.coerceIn(1, 30)
+        ScreenState.quality = quality.coerceIn(20, 90)
+        if (ScreenState.running) { ScreenActivity.start(ctx, false); return ScreenState.status() }
+        ScreenState.denied = false
+        ScreenState.lastError = null
+        ScreenActivity.start(ctx, true)
+        val until = System.currentTimeMillis() + 6000
+        while (System.currentTimeMillis() < until && !ScreenState.running && !ScreenState.denied) Thread.sleep(100)
+        if (!ScreenState.running && !ScreenState.denied) {
+            ScreenState.lastError = "Android demande l'accord pour partager l'écran : fais une fois le réglage « Écran sans débogage » depuis le PC, par câble."
+        }
+        return ScreenState.status()
     }
 }

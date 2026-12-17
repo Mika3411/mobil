@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ma Voix Compagnon</string>
+    <string name="access_label">Ma Voix Compagnon : commande depuis le PC</string>
+    <string name="access_desc">Permet à ton PC relié (Ma Voix Mobile) de toucher, glisser et écrire sur ce téléphone, seulement quand tu le commandes depuis le PC.</string>
 </resources>

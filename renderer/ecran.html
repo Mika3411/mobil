@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+  <title>Écran du téléphone</title>
+  <link rel="stylesheet" href="ecran.css">
+  <script src="ui-size.js"></script>
+</head>
+<body>
+  <main class="stage" id="stage">
+    <img id="screen" alt="Écran du téléphone : clique pour toucher, glisse pour faire défiler" draggable="false" hidden>
+    <div id="overlay" class="overlay" role="status" aria-live="polite">
+      <p id="overlay-msg">Ouverture de l'écran du téléphone…</p>
+      <button id="retry" class="primary" aria-label="Réessayer d'afficher l'écran" hidden>⟳ Réessayer</button>
+    </div>
+  </main>
+  <nav class="side" aria-label="Touches du téléphone">
+    <button data-key="back" aria-label="Retour">◀ Retour</button>
+    <button data-key="home" aria-label="Accueil">● Accueil</button>
+    <button data-key="recents" aria-label="Applications récentes">▤ Applis</button>
+    <button data-key="notifications" aria-label="Notifications">🔔 Notifs</button>
+    <button id="up" aria-label="Faire défiler vers le haut">▲ Monter</button>
+    <button id="down" aria-label="Faire défiler vers le bas">▼ Descendre</button>
+    <button id="wake" aria-label="Allumer l'écran du téléphone">☀ Allumer</button>
+    <button data-key="lock" aria-label="Verrouiller le téléphone">🔒 Verrouiller</button>
+    <button id="close" class="danger" aria-label="Fermer l'écran">✕ Fermer</button>
+  </nav>
+  <footer class="write">
+    <textarea id="text" aria-label="Texte à écrire sur le téléphone" placeholder="Écris ici, puis « Écrire »"></textarea>
+    <button id="send" class="primary" aria-label="Écrire le texte sur le téléphone">📤 Écrire</button>
+    <button id="erase" aria-label="Effacer un caractère sur le téléphone">⌫ Effacer</button>
+    <button id="enter" aria-label="Touche Entrée du téléphone">↵ Entrée</button>
+  </footer>
+  <p id="msg" class="msg" aria-live="polite"></p>
+  <script src="dwell.js"></script>
+  <script src="ecran.js"></script>
+</body>
+</html>

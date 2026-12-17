@@ -26,6 +26,7 @@
       "toolbar-preload.js",
       "writer-preload.js",
       "ring-preload.js",
+      "ecran-preload.js",
       "src/**",
       "renderer/**",
       "build/icon.png"

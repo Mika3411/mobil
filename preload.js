@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('mobil', {
   companionDisconnect: s => call('companion:disconnect', s),
   companionStatus: s => call('companion:status', s),
   phone: (s, cmd, params) => call('companion:request', s, cmd, params),
+  ecranOpen: (s, title) => call('ecran:open', s, title),
   contacts: s => call('contacts:list', s),
   contactAdd: (s, name, numbers) => call('contacts:add', s, name, numbers),
   contactUpdate: (s, id, expectName, raws, name, numbers) => call('contacts:update', s, id, expectName, raws, name, numbers),

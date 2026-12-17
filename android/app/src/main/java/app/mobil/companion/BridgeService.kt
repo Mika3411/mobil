@@ -282,6 +282,18 @@ class BridgeService : Service() {
                     continue
                 }
 
+                if (cmd == "screen.start") {
+                    if (transport == "bluetooth") {
+                        client.send(reply.put("ok", false).put("error", "L'écran ne passe pas par le Bluetooth : relie le téléphone en Wi‑Fi."))
+                        continue
+                    }
+                    client.wantsScreen = true
+                }
+                if (cmd == "screen.stop") {
+                    client.wantsScreen = false
+                    if (Hub.clients.any { it.wantsScreen }) { client.send(reply.put("ok", true).put("data", ScreenState.status())); continue }
+                }
+
                 // Chaque commande tourne à part pour ne pas bloquer les suivantes.
                 thread(isDaemon = true) {
                     try {

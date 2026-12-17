@@ -72,7 +72,7 @@
         <span class="link-status" id="link-status" title="App compagnon">○ Compagnon</span>
       </nav>
 
-      <p id="direct-note" class="muted small direct-note" hidden>Relié sans fil par Ma Voix Compagnon : messages, appels, notifications et photos. Pour voir l'écran et les fichiers, relie aussi le téléphone par câble ou par « Autres méthodes ».</p>
+      <p id="direct-note" class="muted small direct-note" hidden>Relié sans fil par Ma Voix Compagnon : écran, messages, appels, notifications et photos. Pour les fichiers et les applications, relie aussi le téléphone par câble.</p>
 
       <div id="link-banner" class="link-banner" hidden>
         <p id="link-msg">Ces fonctions utilisent l'app Ma Voix Compagnon sur le téléphone.</p>
@@ -80,6 +80,11 @@
       </div>
 
       <div class="pane" data-pane="home">
+        <div class="card mirror-card direct-only off">
+          <h2>Écran du téléphone</h2>
+          <p class="muted small">Sans débogage : l'écran passe par Ma Voix Compagnon, en Wi‑Fi. Touche, fais défiler et écris depuis le PC.</p>
+          <button id="btn-ecran" class="primary big" aria-label="Afficher l'écran du téléphone">Afficher l'écran</button>
+        </div>
         <div class="card mirror-card adb-only">
           <h2>Écran du téléphone</h2>
           <p class="muted small">Affiche l'écran dans une fenêtre et contrôle-le à la souris et au clavier. Copier‑coller et son inclus.</p>

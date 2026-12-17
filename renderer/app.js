@@ -120,6 +120,8 @@ async function renderMain() {
   $('#d-conn').textContent = d.direct ? kindName : (d.wifi ? 'Wi‑Fi' : 'USB');
   // Sans adb (Wi‑Fi direct ou Bluetooth) : ni écran, ni fichiers, ni touches.
   document.querySelectorAll('.adb-only').forEach(e => e.classList.toggle('off', !!d.direct));
+  // Wi‑Fi direct (pas Bluetooth) : écran sans débogage par Ma Voix Compagnon.
+  document.querySelectorAll('.direct-only').forEach(e => e.classList.toggle('off', !(d.direct && d.kind !== 'bt')));
   if (d.direct && typeof activeTab !== 'undefined' && (activeTab === 'files' || activeTab === 'apps')) showTab('home');
   $('#direct-note').hidden = !d.direct;
   if (d.direct) {
@@ -179,6 +181,11 @@ $('#btn-mirror').addEventListener('click', async () => {
     hid: $('#opt-hid').checked,
   };
   await call(api.startMirror(d.serial, opts, d.model || 'Mobil'));
+});
+
+$('#btn-ecran').addEventListener('click', async () => {
+  const d = current();
+  if (d) await call(api.ecranOpen(d.serial, d.model || 'Téléphone'));
 });
 
 api.onMirrorState(({ serial, running, error }) => {

@@ -12,6 +12,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class Client(private val writeLine: (String) -> Unit, private val closer: Closeable, val transport: String) {
     @Volatile var authenticated = false
+    /** Ce PC affiche l'écran du téléphone (commande « screen.start »). */
+    @Volatile var wantsScreen = false
 
     fun send(json: JSONObject) {
         synchronized(this) {
@@ -26,6 +28,8 @@ class Client(private val writeLine: (String) -> Unit, private val closer: Closea
     fun close() {
         try { closer.close() } catch (_: Exception) {}
         Hub.clients.remove(this)
+        // Plus aucun PC ne regarde l'écran : on arrête le partage aussitôt.
+        if (wantsScreen && Hub.clients.none { it.wantsScreen }) Hub.appContext?.let { ScreenService.stop(it) }
     }
 }
 
@@ -37,6 +41,12 @@ object Hub {
     fun broadcast(event: String, data: Any?) {
         val msg = JSONObject().put("event", event).put("data", data ?: JSONObject.NULL)
         for (c in clients) if (c.authenticated) c.send(msg)
+    }
+
+    /** Images de l'écran : seulement aux PC qui les ont demandées, jamais en Bluetooth (trop lent). */
+    fun broadcastScreen(frame: JSONObject) {
+        val msg = JSONObject().put("event", "screen.frame").put("data", frame)
+        for (c in clients) if (c.authenticated && c.wantsScreen && c.transport != "bluetooth") c.send(msg)
     }
 
     val hasClients: Boolean get() = clients.any { it.authenticated }

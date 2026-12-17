@@ -218,7 +218,7 @@ button.ok-btn, button.ok-btn:hover:not(:disabled) { background: var(--ok); borde
 .qr-status.ok { color: var(--ok); }
 .qr-status.err { color: var(--err); }
 .device-list .badge.bt { background: rgba(36, 116, 255, .15); color: var(--accent); }
-.adb-only.off { display: none; }
+.adb-only.off, .direct-only.off { display: none; }
 .mt16 { margin-top: 16px; }
 .m0 { margin: 0; }
 
