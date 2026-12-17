@@ -3,7 +3,8 @@
 //  - capture de l'écran sans question à chaque fois (opération PROJECT_MEDIA) ;
 //  - démarrage de la capture depuis l'arrière-plan (SYSTEM_ALERT_WINDOW) ;
 //  - service d'accessibilité de Ma Voix Compagnon (touchers, Retour/Accueil, écriture),
-//    ajouté à ceux déjà actifs (Menu Assistant de Samsung, etc.) sans les retirer.
+//    ajouté à ceux déjà actifs (Menu Assistant de Samsung, etc.) sans les retirer ;
+//  - plus d'expiration des autorisations de débogage au bout de 7 jours.
 // Les écrans protégés (banques, mots de passe) restent noirs : Android ne les capture pas.
 
 const PKG = 'app.mobil.companion';
@@ -26,6 +27,8 @@ async function grantScreenAccess(adb, serial) {
   const next = withService(current);
   if (next !== current) await sh(['settings', 'put', 'secure', 'enabled_accessibility_services', next]);
   await sh(['settings', 'put', 'secure', 'accessibility_enabled', '1']);
+  // Android n'oublie plus ce PC au bout de 7 jours sans débogage (« Désactiver l'expiration des autorisations adb »).
+  await sh(['settings', 'put', 'global', 'adb_allowed_connection_time', '0']).catch(() => {});
   return { services: next };
 }
 

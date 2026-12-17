@@ -24,5 +24,6 @@ test('commandes adb envoyées une fois par le câble', async () => {
     'settings get secure enabled_accessibility_services',
     `settings put secure enabled_accessibility_services x/y:${SERVICE}`,
     'settings put secure accessibility_enabled 1',
+    'settings put global adb_allowed_connection_time 0',
   ]);
 });
